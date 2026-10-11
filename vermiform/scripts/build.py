@@ -60,7 +60,10 @@ for row,(k,label,v) in enumerate([('speed','Speed',64),('x','X',64),('y','Y',48)
 # Momentary UI trigger, while retaining its Live parameter and first macro bank.
 next(b['box'] for b in B if b['box']['id']=='trigger')['mode']=0
 L[:]=[l for l in L if l['patchline']['source'][0]!='trigger']
-box('trigger-msg','message',[1250,400,60,22],text='trigger');wire('trigger','trigger-msg');wire('trigger-msg','control')
+# sel 1: the momentary parameter reports both press (1) and release (0), and Live also outputs it on load
+# and on every modulation step, so only a 1 may restart the phrase / toggle freeze.
+obj('trigger-sel','sel 1',1250,370,ni=2,no=2);box('trigger-msg','message',[1250,400,60,22],text='trigger')
+wire('trigger','trigger-sel');wire('trigger-sel','trigger-msg');wire('trigger-msg','control')
 action('panic','Stop',[L1,ACT2,64,18])
 # Text for the TTS modes (7, 24, 30, 39, 40); Return commits it, Trigger replays it. Other modes ignore it.
 box('textinput','textedit',[20,740,220,45],varname='textinput',presentation=1,presentation_rect=[10,82,204,22],text='the worm speaks',lines=1,keymode=1,outputmode=1,numinlets=1,numoutlets=4,**T.textedit())
@@ -89,11 +92,16 @@ obj('scopebuffer','buffer~ #0-scope @samps 2048',300,1040,no=2)
 obj('scopebind','loadmess scopes #0-scope',300,1070);wire('scopebind','dsp')
 obj('scopepanel','loadmess scope #0-scope',780,1070);wire('scopepanel','panel')
 obj('audio','plugout~',300,1120,ni=2,no=2);wire('dsp','audio');wire('dsp','audio',1,1)
-for i,key in enumerate(['writepos','readpos','meter','sample']):
- obj('snap-'+key,'snapshot~ '+('4' if key=='sample' else '40'),540+i*140,850);obj('view-'+key,'prepend '+key,540+i*140,890);wire('dsp','snap-'+key,i+2);wire('snap-'+key,'view-'+key);wire('view-'+key,'panel')
+# Panel readouts. The scope reads the #0-scope buffer directly, so there is no per-sample snapshot feed.
+for i,key in enumerate(['writepos','readpos','meter']):
+ obj('snap-'+key,'snapshot~ 40',540+i*140,850);obj('view-'+key,'prepend '+key,540+i*140,890);wire('dsp','snap-'+key,i+2);wire('snap-'+key,'view-'+key);wire('view-'+key,'panel')
 obj('notes','notein',20,1050,no=3);obj('note-pack','pack 0 0',20,1080,ni=2);obj('note-msg','prepend note',20,1110);wire('notes','note-pack',1,1);wire('notes','note-pack');wire('note-pack','note-msg');wire('note-msg','control')
 obj('cc','ctlin',560,1000,no=3);obj('cc-pack','pack 0 0',560,1030,ni=2);obj('cc-msg','prepend cc',560,1060);wire('cc','cc-pack',1,1);wire('cc','cc-pack');wire('cc-pack','cc-msg');wire('cc-msg','control')
-obj('bend','bendin @bendmode 2',780,1000);obj('bend-msg','prepend bend',780,1030);wire('bend','bend-msg');wire('bend-msg','control')
+# Pitch bend at full 14-bit precision (0..16383, centre 8192), which is what bend() in the control expects.
+# bendin only outputs the 7-bit MSB and has no attribute to change that (Max reports "bendmode is not a valid
+# attribute argument"), so raw MIDI goes through xbendin instead. No channel argument: omni.
+obj('midiraw','midiin',720,970);obj('bend','xbendin',780,1000,no=2);wire('midiraw','bend')
+obj('bend-msg','prepend bend',780,1030);wire('bend','bend-msg');wire('bend-msg','control')
 obj('init','live.thisdevice',20,1160,no=3);box('initmsg','message',[240,1160,70,22],text='init');wire('init','initmsg');wire('initmsg','control')
 P['parameterbanks']={'0':dict(index=0,name='Vermiform',parameters=['mode','speed','x','y','z','rate','depth','trigger']),'1':dict(index=1,name='Performance',parameters=['drone','armed','stretch','operation','output','width','-','-'])};P['inherited_shortname']=1
 patch=dict(fileversion=1,appversion=V,classnamespace='box',rect=[70,90,1120,800],openrect=[0,0,804,169],devicewidth=804,openinpresentation=1,bglocked=1,**T.patcher_attrs(),boxes=B[1:]+B[:1],lines=L,parameters=P,autosave=0,title='Vermiform',dependency_cache=[dict(name=n,type='WAVE' if n.endswith('wav') else 'TEXT',implicit=1) for n in ['vermiform.control.js','vermiform.panel.js','vermiform.theme.js','vermiform.segments.wav']])

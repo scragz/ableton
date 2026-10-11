@@ -15,7 +15,8 @@ var rosters = [];      // rosters[bank] = widget ids, in STEP_PARAMS order
 var modWidgets = [];
 var steps = [];        // mirror of every bank's values, by widget key
 var selected = 0, page = 0, loopStart = 0, loopEnd = 0;
-var pending = null;
+var pending = null, queued = false;
+var fanout = {};       // key -> { slot, value }: ALL edits waiting for the next flush
 
 for (var b = 0; b < BANKS; b++) steps.push({});
 
@@ -49,7 +50,9 @@ function applyBanks(patcher) {
 // `bank <index> <key> <value>`: a per-step parameter moved, by hand or by a
 // modulator. Mirror it for drawing, and copy it across the other banks when ALL is
 // on. Writing a parameter is a real Live edit, so a fan-out costs 15 undo steps --
-// that is the price of ALL now that every step is separately automatable.
+// that is the price of ALL now that every step is separately automatable. The copy
+// is coalesced into the 40 ms flush (latest value per key, only to banks that
+// differ), so a modulator or a drag writes at most ~25 times a second, not per step.
 function bank(index, key, value) {
     var i = Math.round(Number(index));
     if (!(i >= 0 && i < BANKS)) return;
@@ -58,11 +61,21 @@ function bank(index, key, value) {
     if (!globals.w_all || i !== selected) return;
     var slot = rosters[i] ? rosters[i].indexOf("s" + i + "_" + key) : -1;
     if (slot < 0) return;
-    for (var other = 0; other < BANKS; other++) {
-        if (other === i || !rosters[other]) continue;
-        var o = named(this.patcher, rosters[other][slot]);
-        if (o) o.message(Number(value));
+    fanout[String(key)] = { slot: slot, value: Number(value) };
+    mirror();
+}
+function copyAcross(patcher) {
+    for (var key in fanout) {
+        if (!fanout.hasOwnProperty(key)) continue;
+        var f = fanout[key];
+        for (var other = 0; other < BANKS; other++) {
+            if (other === selected || !rosters[other]) continue;
+            if (steps[other][key] === f.value) continue;
+            var o = named(patcher, rosters[other][f.slot]);
+            if (o) o.message(f.value);
+        }
     }
+    fanout = {};
 }
 
 var globals = {};
@@ -106,13 +119,17 @@ function curve(value) {
 
 // --- drawing ----------------------------------------------------------------
 // Coalesced: under modulation the parameters move at control rate and the face
-// only has to keep up with the screen.
+// only has to keep up with the screen. A throttle, not a debounce: restarting the
+// timer on every change starved it, so the face froze for as long as a modulator ran.
 function mirror() {
     if (!pending) pending = new Task(flush, this);
-    pending.cancel();
+    if (queued) return;
+    queued = true;
     pending.schedule(40);
 }
 function flush() {
+    queued = false;
+    copyAcross(this.patcher);
     var s = steps[selected] || {};
     var mode = CURVE_MODES[Math.max(0, Math.min(CURVE_MODES.length - 1, Math.round(s.curvemode || 0)))];
     var view = {

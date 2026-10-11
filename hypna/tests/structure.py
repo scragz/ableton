@@ -5,7 +5,15 @@ import struct
 import wave
 from pathlib import Path
 
-root = Path(__file__).resolve().parents[1] / 'device'
+# The build stages loose files in scripts/build/ and writes the frozen device to device/.
+class _Root:
+    def __init__(self, *dirs): self.dirs = dirs
+    def __truediv__(self, name):
+        for d in self.dirs:
+            if (d/name).exists(): return d/name
+        return self.dirs[0]/name
+_base = Path(__file__).resolve().parents[1]
+root = _Root(_base/'scripts'/'build', _base/'device')
 
 
 def outer(name):

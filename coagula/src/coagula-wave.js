@@ -11,7 +11,11 @@ include("coagula-theme.js");
 
 var LIFE = 1500;
 var ov = null, prog = -1, recent = [];
-var redrawTask = new Task(function () { mgraphics.redraw(); });
+// One pending repaint at a time: segments can arrive faster than the screen, and re-arming a pending
+// Task on every message could keep pushing the repaint back.
+var queued = false;
+var redrawTask = new Task(function () { queued = false; mgraphics.redraw(); });
+function later(ms) { if (queued) return; queued = true; redrawTask.schedule(ms); }
 
 function size() {
     var s = mgraphics.size;
@@ -51,7 +55,7 @@ function paint() {
     }
     var live = false;
     for (i = 0; i < recent.length; i++) if (now - recent[i].t < LIFE) live = true;
-    if (live) redrawTask.schedule(40);
+    if (live) later(40);
 }
 
 function overview() { ov = arrayfromargs(arguments); if (ov.length < 4) ov = null; mgraphics.redraw(); }
@@ -59,6 +63,7 @@ function clear() { ov = null; recent = []; prog = -1; mgraphics.redraw(); }
 function played(a, l, kind) {
     recent.push({ a: a, l: l, kind: kind, t: Date.now() });
     if (recent.length > 24) recent.shift();
-    if (!redrawTask.running) redrawTask.schedule(15);
+    later(15);
 }
 function progress(f) { prog = Number(f); mgraphics.redraw(); }
+function notifydeleted() { redrawTask.cancel(); }

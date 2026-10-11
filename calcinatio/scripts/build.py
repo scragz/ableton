@@ -26,7 +26,7 @@ CONTROLS = [
     # Core: Order (stacked radio) over Mono/Stereo, then one column per stage.
     ('core_order', 'Order', 0, 2, 0, (72, 22, 112, 54), ORDER),
     ('stereo', 'Stereo', 0, 1, 1, (72, 121, 112, 18), ['Mono', 'Stereo']),
-    ('fold_depth', 'Fold', 0, 12, 4, (192, TOP) + DIAL, None),
+    ('fold_depth', 'Fold', 0, 2.5, 1, (192, TOP) + DIAL, None),
     ('fold_stages', 'Stages', 1, 6, 2, (192, BOT) + DIAL, None),
     ('fuzz_bias', 'Bias', -0.8, 0.8, 0.15, (248, TOP) + DIAL, None),
     ('drift_rate', 'Drift Hz', 0.001, 0.3, 0.027, (248, BOT) + DIAL, None),

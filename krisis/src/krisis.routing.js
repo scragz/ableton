@@ -64,7 +64,27 @@ function refresh(p) {
 function choose(p, i) {
     i = Math.round(i);
     if (!routeApi[p] || !types[p][i]) return;
-    try { routeApi[p].set('routing_type', types[p][i]); } catch (e) { post('krisis: could not route input ' + PREFIX[p] + e + '\n'); }
+    try { routeApi[p].set('routing_type', types[p][i]); } catch (e) { post('krisis: could not route input ' + PREFIX[p] + e + '\n'); return; }
+    // Live fills in the channels for the new type after the set; pick the tap a moment later.
+    if (!pickTask[p]) pickTask[p] = new Task(p ? pick1 : pick0);
+    pickTask[p].schedule(60);
+}
+
+// Tap the source track Post FX: after its devices, before its fader, pan and output routing, so a
+// track set to Sends Only (or pulled down) still feeds Krisis. Falls back to Pre FX, then the first.
+var PREFER = [/post\s*fx/i, /pre\s*fx/i];
+var pickTask = [null, null];
+function pick0() { pickChannel(0); }
+function pick1() { pickChannel(1); }
+pick0.local = 1;
+pick1.local = 1;
+function pickChannel(p) {
+    try {
+        var list = dict(routeApi[p].get('available_routing_channels'), 'available_routing_channels') || [], i, k, best = null;
+        for (k = 0; k < PREFER.length && !best; k++) for (i = 0; i < list.length; i++) if (PREFER[k].test(list[i].display_name)) { best = list[i]; break; }
+        if (!best && list.length) best = list[0];
+        if (best) routeApi[p].set('routing_channel', best);
+    } catch (e) { post('krisis: could not pick a channel for ' + PREFIX[p] + e + '\n'); }
 }
 
 function selectb(i) { choose(0, i); }

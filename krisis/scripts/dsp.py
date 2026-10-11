@@ -148,7 +148,7 @@ def genexpr(cal=None):
         'fInj': 1, 'fSt': 0, 'fBo': 0, 'wSer': 0, 'wRing': 0, 'wMat': 0,
         'prevPh': 0, 'beatCnt': 0, 'beatSmp': 22050, 'stillFor': 0,
         'fenv': 0, 'lph': 0, 'lphP': 0, 'shv': 0.5, 'lastRq': -1, 'lobe': 1, 'lobeHit': 0, 'lobeFl': 0,
-        'vclk': 0, 'lpk': 0, 'grs': 1, 'pkL': 0, 'pkR': 0, 'dbgN': 0,
+        'vclk': 0, 'lpk': 0, 'grs': 1, 'pkL': 0, 'pkR': 0, 'pkB': 0, 'pkC': 0, 'dbgN': 0,
     }
     for c in CH:
         for h in ('ge', 'te', 'tf', 'tsl', 'tlo', 'tph', 'tpos', 'tvel', 'rin', 'rwt', 'xep'):
@@ -384,10 +384,15 @@ def genexpr(cal=None):
         w('    }')
         for a in 'xyz':
             s, mn, mx = f'c{a}{i}', f'nmn{a}{i}', f'nmx{a}{i}'
-            w(f'    nsp = {mx} - {mn};')
-            w(f'    {mx} = max({s}, {mx} - nrk * nsp * 0.5);')
-            w(f'    {mn} = min({s}, {mn} + nrk * nsp * 0.5);')
-            w(f'    cn{a}{i} = clamp(2 * ({s} - {mn}) / max({mx} - {mn}, 0.000001) - 1, -1, 1);')
+            fl = {'x': 1.5, 'y': 0.3, 'z': 2.0}[a]
+            w(f'    // bounds track the orbit (12 s decay) but only while it moves, and never narrower than a floor:')
+            w(f'    // a frozen or settled attractor must not have its last 0.001 of motion stretched to full scale')
+            w(f'    if (dtc > 0) {{')
+            w(f'        nsp = {mx} - {mn};')
+            w(f'        {mx} = max({s}, {mx} - nrk * nsp * 0.5);')
+            w(f'        {mn} = min({s}, {mn} + nrk * nsp * 0.5);')
+            w(f'    }}')
+            w(f'    cn{a}{i} = clamp(({s} - 0.5 * ({mx} + {mn})) * 2 / max({mx} - {mn}, cth ? 1.5 : {fl}), -1, 1);')
     block([
         '// lobe switch: sign of x with hysteresis',
         'lb = cx0 > 0.6 ? 1 : (cx0 < -0.6 ? -1 : lobe);',
@@ -687,6 +692,9 @@ def genexpr(cal=None):
         'o2 = clamp(fixdenorm(oR), -0.966, 0.966);',
         'pkL = max(abs(o1), pkL * 0.9997);',
         'pkR = max(abs(o2), pkR * 0.9997);',
+        '// sidechain pair levels, so the face can show whether B / C are arriving at all',
+        'pkB = max(max(abs(in3), abs(in4)), pkB * 0.9997);',
+        'pkC = max(max(abs(in5), abs(in6)), pkC * 0.9997);',
     ], ind='')
     w('')
     w('// ---- display state for the face (every 64 samples) ----')
@@ -706,7 +714,7 @@ def genexpr(cal=None):
     for c in CH:
         for v in V:
             vals.append((27 + c * 3 + V.index(v), f'cls{v}{c}'))        # 27..32
-    vals += [(33, 'fbv0'), (34, 'rin0'), (35, 'rwt0')]
+    vals += [(33, 'fbv0'), (34, 'rin0'), (35, 'rwt0'), (36, 'pkB'), (37, 'pkC')]
     for idx, expr in vals:
         w(f'    poke(view, {expr}, {idx}, 0);')
     w('}')

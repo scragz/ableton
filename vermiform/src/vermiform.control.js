@@ -8,13 +8,19 @@ var frameTask=new Task(tick,this),switchTask=new Task(commitMode,this),dirtyTask
 var ACTIONS=['corrupt','clean','panic','triggerReset'];
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function rand(){rng=(Math.imul ? Math.imul(rng,1664525) : (rng*1664525)) + 1013904223; rng=rng>>>0;return rng/4294967296;}
-function copy(a){return JSON.parse(JSON.stringify(a));}
+// Frames are flat objects of numbers, strings and number arrays; slice() copies arrays (and is a no-op on strings).
+function cloneFrame(a){var o={};for(var key in a){var v=a[key];o[key]=(v&&v.slice)?v.slice():v;}return o;}
 function send(k,v){outlet(0,k,v);}
+// Frame values and the gate go out on every frame tick and every parameter change, but most repeat;
+// gen~ Params hold their value, so only changes are sent. commitMode clears the cache.
+var sent={},lastPhone=null;
+function sendFrame(k,v){if(sent[k]===v)return;sent[k]=v;outlet(0,k,v);}
 function obj(k){return this.patcher ? this.patcher.getnamed(k) : null;}
 function ui(k){var o=obj(k);if(o){var args=arrayfromargs(arguments).slice(1);if(k=='textinput'&&args[0]=='set')args=['set'].concat(String(args[1]).split(' '));o.message.apply(o,args);}}
 function status(s){outlet(1,'status',s);}
 function param(k,v){if(S[k]===undefined)return;v=Number(v);if(!isFinite(v))return;
- if(k=='mode'){S.mode=Math.round(clamp(v,1,64));selectMode();return;}
+ // Ignore repeats: modulation can resend the current Mode, and every selectMode mutes for a switch.
+ if(k=='mode'){v=Math.round(clamp(v,1,64));if(v===S.mode&&ready)return;S.mode=v;selectMode();return;}
  if(frozen&&(k=='x'||k=='y'||k=='z')&&S.mode<63){pendingXYZ[k]=v;return;}
  var old=S[k];S[k]=v;
  if(k=='trigger'){if(v>0 && old<=0)trigger();return;}
@@ -27,7 +33,10 @@ function param(k,v){if(S[k]===undefined)return;v=Number(v);if(!isFinite(v))retur
  if(k=='output')send('output',v);
  if(k=='width')send('width',v/100);
  if(k=='stretch'||k=='speed')send('speed',clockRate());
- updateGate();publishFrame();labels();
+ if(k=='operation')wormStatus();
+ // Only Mode changes labels and menus (selectMode does that). Rebuilding them on every change is what
+ // made an LFO or other fast modulation choke Live's UI thread.
+ updateGate();publishFrame();
 }
 function anything(){var a=arrayfromargs(arguments);if(S[messagename]!==undefined)param(messagename,a[0]);}
 function setparam(k,v){ui(k,v);param(k,v);}
@@ -42,20 +51,23 @@ function selectMode(){
  frozen=false;locked=false;working={};walk=[];send('freeze',0);send('switchgate',0);switching=true;
  switchTask.cancel();switchTask.schedule(12);labels();
 }
-function commitMode(){send('speed',clockRate());send('compost',S.mode>=63?1:0);send('freeze',frozen?1:0);send('core',TABLES.modes[sourceMode-1].core);send('switchgate',1);send('output',S.output);send('width',S.width/100);switching=false;resequence();if(S.mode>=63){send('start',S.x/127);send('length',S.y/127);send('window',S.z/127);}publishFrame();updateGate();}
+function commitMode(){sent={};lastPhone=null;send('speed',clockRate());send('compost',S.mode>=63?1:0);send('freeze',frozen?1:0);send('core',TABLES.modes[sourceMode-1].core);send('switchgate',1);send('output',S.output);send('width',S.width/100);switching=false;resequence();if(S.mode>=63){send('start',S.x/127);send('length',S.y/127);send('window',S.z/127);}publishFrame();updateGate();}
 // The text field only feeds the TTS modes (7, 24, 30, 39, 40, and Compost recording one of them).
 // Elsewhere it dims and ignores clicks. Colours come from Live's theme at the time of the mode change.
 function themeColor(name,fallback){try{if(typeof max!=='undefined'&&max.getcolor){var c=max.getcolor(name);if(c&&c.length>=3)return [c[0],c[1],c[2],c.length>3?c[3]:1];}}catch(e){}return fallback;}
 function textState(){var o=obj('textinput');if(!o)return;var on=source().type=='tts';
  o.message('ignoreclick',on?0:1);
  o.message('textcolor',on?themeColor('live_control_fg',[.85,.85,.85,1]):themeColor('live_lcd_title',[.75,.75,.75,1]).slice(0,3).concat([.45]));}
+var menuCore=-1;
 function labels(){textState();
- var starts=[1,22,29,37,47,50,63];ui('corepicker','set',selected.core);ui('subpicker','clear');
- for(var i=0;i<TABLES.modes.length;i++)if(TABLES.modes[i].core==selected.core)ui('subpicker','append',TABLES.modes[i].mode+'  '+TABLES.modes[i].name);
+ var starts=[1,22,29,37,47,50,63];ui('corepicker','set',selected.core);
+ if(menuCore!==selected.core){menuCore=selected.core;ui('subpicker','clear');
+  for(var i=0;i<TABLES.modes.length;i++)if(TABLES.modes[i].core==selected.core)ui('subpicker','append',TABLES.modes[i].mode+'  '+TABLES.modes[i].name);}
  ui('subpicker','set',S.mode-starts[selected.core]);
  outlet(1,'labels',S.mode,selected.name,selected.x,selected.y,selected.z,selected.type);
- outlet(1,'frozen',frozen?1:0);outlet(1,'worm',operations[Math.round(S.operation)]||operations[0],locked?1:0);
+ outlet(1,'frozen',frozen?1:0);wormStatus();
 }
+function wormStatus(){outlet(1,'worm',operations[Math.round(S.operation)]||operations[0],locked?1:0);}
 function phoneIndex(name){for(var i=0;i<TABLES.phones.length;i++)if(TABLES.phones[i].base==name)return i;return 0;}
 function parseText(text){
  var out=[],words=String(text).toLowerCase().replace(/[^a-z0-9' ]/g,' ').split(/\s+/),digits=['zero','one','two','three','four','five','six','seven','eight','nine'];
@@ -72,7 +84,10 @@ function parseText(text){
 function text(){var a=arrayfromargs(arguments);textValue=a.join(' ').slice(0,160);resequence();dirty();}
 function speak(){var field=obj('textinput');if(field)field.message('bang');trigger();}
 function source(){return TABLES.modes[sourceMode-1];}
-function resequence(){var C=S.mode>=63?storedXYZ:S;
+function sameSequence(a,b){if(a.length!==b.length)return false;for(var i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true;}
+// keep=true (knob edits): only restart the phrase when the sequence actually changed. Otherwise a
+// modulated Z or Bank, which changes on every LFO step, pinned playback to the first phoneme.
+function resequence(keep){var C=S.mode>=63?storedXYZ:S,previous=sequence;
  var m=source(),z=Math.round(C.z/127*63),bank=Math.min(3,Math.floor(C.y/128*4));
  if(m.type=='tts')sequence=parseText(textValue);
  else if(m.type=='list')sequence=phoneList.slice();
@@ -83,6 +98,7 @@ function resequence(){var C=S.mode>=63?storedXYZ:S;
  }
  if(m.type=='tts')outlet(1,'phrase',textValue);if(m.type=='phoneme')outlet(1,'phrase',TABLES.phones[z].name);
  if(m.type=='list')outlet(1,'phrase','phoneme list');
+ if(keep&&sameSequence(previous,sequence))return;
  frameIndex=0;frameTicks=0;frameTime=0;
 }
 function editSequence(k){
@@ -90,16 +106,18 @@ function editSequence(k){
  var m=selected;
  if(m.type=='tts'&&k=='z'){
   var pos=Math.floor(S.y/127*31),alphabet=' abcdefghijklmnopqrstuvwxyz.,?!',letter=alphabet.charAt(Math.floor(S.z/128*alphabet.length));
-  while(textValue.length<=pos)textValue+=' ';textValue=textValue.slice(0,pos)+letter+textValue.slice(pos+1);ui('textinput','set',textValue);dirty();resequence();
+  while(textValue.length<=pos)textValue+=' ';textValue=textValue.slice(0,pos)+letter+textValue.slice(pos+1);ui('textinput','set',textValue);dirty();resequence(true);
  }else if(m.type=='list'&&k=='z'){
-  var index=Math.floor((m.x=='Position'?S.x:S.y)/128*16);while(phoneList.length<=index)phoneList.push(0);phoneList[index]=Math.round(S.z/127*63);dirty();resequence();
- }else if(k=='z'||(k=='y'&&m.y=='Bank'))resequence();
+  var index=Math.floor((m.x=='Position'?S.x:S.y)/128*16);while(phoneList.length<=index)phoneList.push(0);phoneList[index]=Math.round(S.z/127*63);dirty();resequence(true);
+ }else if(k=='z'||(k=='y'&&m.y=='Bank'))resequence(true);
 }
 function duration(){var C=S.mode>=63?storedXYZ:S;var m=source(),v=m.x=='Length'?C.x:m.z=='Length'?C.z:(m.y=='Length'?C.y:48);return Math.pow(2,(v-48)/32);}
-function getFrame(index){
+// Read-only view of the current frame (no copy); getFrame() returns a copy that may be edited.
+function frameAt(index){
  var id=sequence[index%sequence.length]||0,key=sourceMode+':'+id;
- return working[key]?copy(working[key]):copy(TABLES.phones[id]);
+ return working[key]||TABLES.phones[id];
 }
+function getFrame(index){return cloneFrame(frameAt(index));}
 function modifyFrame(f){var C=S.mode>=63?storedXYZ:S;
  var m=source(),reg=Math.min(9,Math.floor(C.x/128*10)),amount=C.y/127,mode=m.mode;
  if(m.type=='raw'){
@@ -134,16 +152,16 @@ function publishFrame(){var C=S.mode>=63?storedXYZ:S;
  var progress=frameTicks/Math.max(1,f.duration),intonation=m.absolute?1:1+.06*Math.sin(frameIndex*.8)-progress*.055;
  var pitchControl=m.x=='Pitch'?C.x:m.z=='Pitch'?C.z:64;
  var pitch=120*pitchCurve(pitchControl)*Math.pow(2,(notePitch-60+bendValue)/12)*f.pitch*intonation;
- send('pitch',clamp(pitch,PITCH_MIN,PITCH_MAX));send('voiced',f.voiced);send('energy',f.energy);
- send('phone',f.segment===undefined?id:f.segment);send('nasal',/^(M|N|NG|ER)$/.test(f.base)? .65 : (m.mode==57||m.mode==58?.35:0));
- send('parallel',m.mode>=54&&m.mode<=58?1:0);
- send('quant',f.quant|| (m.core==3?(m.mode==45?2+Math.round(C.y/127*30):16):256));
- send('drive',m.mode==33||m.mode==34?1+C.y/127*14:1);
- send('bits',m.bits|| (m.core==3?7:16));
- send('rot',clamp((f.rot||0)+(m.mode==49?C.y/127:0),0,1));send('rotindex',Math.floor(C.x/128*8));
- for(var k=0;k<10;k++)send('k'+(k+1),f.k[k]);
- for(var j=0;j<5;j++){send('f'+(j+1),f.f[j]);send('b'+(j+1),f.bw[j]);}
- outlet(1,'phoneme',f.name,frameIndex,sequence.length);
+ sendFrame('pitch',clamp(pitch,PITCH_MIN,PITCH_MAX));sendFrame('voiced',f.voiced);sendFrame('energy',f.energy);
+ sendFrame('phone',f.segment===undefined?id:f.segment);sendFrame('nasal',/^(M|N|NG|ER)$/.test(f.base)? .65 : (m.mode==57||m.mode==58?.35:0));
+ sendFrame('parallel',m.mode>=54&&m.mode<=58?1:0);
+ sendFrame('quant',f.quant|| (m.core==3?(m.mode==45?2+Math.round(C.y/127*30):16):256));
+ sendFrame('drive',m.mode==33||m.mode==34?1+C.y/127*14:1);
+ sendFrame('bits',m.bits|| (m.core==3?7:16));
+ sendFrame('rot',clamp((f.rot||0)+(m.mode==49?C.y/127:0),0,1));sendFrame('rotindex',Math.floor(C.x/128*8));
+ for(var k=0;k<10;k++)sendFrame('k'+(k+1),f.k[k]);
+ for(var j=0;j<5;j++){sendFrame('f'+(j+1),f.f[j]);sendFrame('b'+(j+1),f.bw[j]);}
+ if(f.name!==lastPhone){lastPhone=f.name;outlet(1,'phoneme',f.name,frameIndex,sequence.length);}
 }
 function tick(){
  if(!ready||switching)return;
@@ -152,7 +170,7 @@ function tick(){
  if(S.rate>0 && wormTime>=1000/(.1*Math.pow(200,S.rate/100))){wormTime=0;corrupt();}
  if(frameTime>=25*duration()){
   frameTime-=25*duration();frameTicks++;
-  var f=getFrame(frameIndex);
+  var f=frameAt(frameIndex);
   if(frameTicks>=f.duration){frameTicks=0;if(!locked){frameIndex++;if(frameIndex>=sequence.length){frameIndex=0;if(oneShot){oneShot=false;gateOpen=false;updateGate();}}}}
   publishFrame();
  }
@@ -177,14 +195,14 @@ function trigger(){
  else {frameIndex=0;frameTicks=0;frameTime=0;send('triggerid',++triggerId);}
  gateOpen=true;oneShot=!S.drone && notes.length===0;publishFrame();updateGate();
 }
-function updateGate(){send('gate',(S.drone&&(!S.armed||gateOpen))||notes.length>0||gateOpen?1:0);send('velocity',notes.length?velocity:.8);}
+function updateGate(){sendFrame('gate',(S.drone&&(!S.armed||gateOpen))||notes.length>0||gateOpen?1:0);sendFrame('velocity',notes.length?velocity:.8);}
 function note(p,v){p=Math.round(p);v=Math.round(v);var i;
  if(v>0){for(i=notes.length-1;i>=0;i--)if(notes[i]==p)notes.splice(i,1);notes.push(p);delete sustained[p];notePitch=p;velocity=v/127;oneShot=false;trigger();}
  else {if(pedal)sustained[p]=true;else for(i=notes.length-1;i>=0;i--)if(notes[i]==p)notes.splice(i,1);if(notes.length)notePitch=notes[notes.length-1];else {gateOpen=false;oneShot=false;}updateGate();publishFrame();}
 }
 function cc(v,n){if(n==64){pedal=v>=64;if(!pedal){for(var p in sustained){for(var i=notes.length-1;i>=0;i--)if(notes[i]==p)notes.splice(i,1);}sustained={};if(!notes.length)gateOpen=false;else notePitch=notes[notes.length-1];updateGate();publishFrame();}}if(n==120||n==123)allNotesOff();}
 function bend(v){bendValue=(v-8192)/8192*2;publishFrame();}
-function panic(){notes=[];sustained={};pedal=false;gateOpen=false;oneShot=false;S.drone=0;ui('drone','set',0);send('gate',0);clean();}
+function panic(){notes=[];sustained={};pedal=false;gateOpen=false;oneShot=false;S.drone=0;ui('drone','set',0);sendFrame('gate',0);clean();}
 // Live sends all-notes-off (CC 120/123) when the transport or a clip stops. That releases held notes
 // but must not cancel Drone, which stays on until it is switched off or Stop is pressed.
 function allNotesOff(){notes=[];sustained={};pedal=false;if(!S.drone){gateOpen=false;oneShot=false;}updateGate();publishFrame();}

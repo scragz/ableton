@@ -8,8 +8,13 @@ var FIELDSETS=[[2,0,220,168,'Voice'],[226,0,160,168,'Speech'],[388,0,168,168,'Wo
 // Tiny-dial name columns (x, first row top); rows are 34 px apart. Must match tiny() in scripts/build.py.
 var SPEECH_NAMES=[310,20],WORM_NAMES=[492,20];
 var memory=null;
+// Readouts arrive from snapshot~ and the controller many times a second; coalesce them into at most
+// ~30 repaints/s instead of repainting per message (that backlog is what stalled Live's UI thread).
+var pending=false,repaint=new Task(function(){pending=false;mgraphics.redraw();},this);
+function invalidate(){if(!pending){pending=true;repaint.schedule(33);}}
+function notifydeleted(){repaint.cancel();}
 function scope(name){memory=new Buffer(name);}
-var mode=1,modeName='Phrase banks',xl='Pitch',yl='Bank',zl='Phrase',type='vocab',phrase='the worm speaks',phone='PA1',lock=0,frozen=0,op='Jitter',rot=0,writepos=0,readpos=0,meter=0,samples=[],count=0;
+var mode=1,modeName='Phrase banks',xl='Pitch',yl='Bank',zl='Phrase',type='vocab',phrase='the worm speaks',phone='PA1',lock=0,frozen=0,op='Jitter',rot=0,writepos=0,readpos=0,meter=0;
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function paint(){
  var i;
@@ -31,7 +36,9 @@ function paint(){
  thWell(left,top,w,h);
  thLine(left,top+h/2+0.5,left+w,top+h/2+0.5,THEME.line);
  thColor(THEME.line1);mgraphics.set_line_width(1);
- for(i=0;i<240;i++){var x=left+i*w/240,y=top+h*.5-clamp(memory?memory.peek(1,Math.floor(i*2048/240)):(samples[(count+i)%240]||0),-1,1)*h*.46;if(i==0)mgraphics.move_to(x,y);else mgraphics.line_to(x,y);}
+ // One bulk read per paint rather than 240 single-sample peeks.
+ var data=null;try{data=memory?memory.peek(1,0,2048):null;}catch(e){}
+ for(i=0;i<240;i++){var x=left+i*w/240,v=data&&data.length?data[Math.floor(i*2048/240)]||0:0,y=top+h*.5-clamp(v,-1,1)*h*.46;if(i==0)mgraphics.move_to(x,y);else mgraphics.line_to(x,y);}
  mgraphics.stroke();
  thRect(left+clamp(writepos,0,1)*(w-1),top,1,h,THEME.text);
  thRect(left+clamp(readpos,0,1)*(w-1),top,1,h,THEME.handle2);
@@ -46,4 +53,4 @@ function wormGlyph(cx,cy){
  if(rot)mgraphics.fill();else{mgraphics.set_line_width(1);mgraphics.stroke();}
 }
 function labels(n,name,x,y,z,t){mode=n;modeName=name;xl=x;yl=y;zl=z;type=t;mgraphics.redraw();}
-function anything(){var a=arrayfromargs(arguments);if(messagename=='phrase')phrase=a.join(' ');if(messagename=='phoneme')phone=a[0];if(messagename=='frozen')frozen=a[0];if(messagename=='worm'){op=a[0];lock=a[1];}if(messagename=='decay')rot=a[0];if(messagename=='writepos')writepos=a[0];if(messagename=='readpos')readpos=a[0];if(messagename=='meter')meter=a[0];if(messagename=='sample'){samples[count%240]=a[0];count=(count+1)%240;}mgraphics.redraw();}
+function anything(){var a=arrayfromargs(arguments);if(messagename=='phrase')phrase=a.join(' ');if(messagename=='phoneme')phone=a[0];if(messagename=='frozen')frozen=a[0];if(messagename=='worm'){op=a[0];lock=a[1];}if(messagename=='decay')rot=a[0];if(messagename=='writepos')writepos=a[0];if(messagename=='readpos')readpos=a[0];if(messagename=='meter')meter=a[0];invalidate();}

@@ -13,7 +13,11 @@ include("coagula-theme.js");
 var PAD = 4, LIFE = 2000;
 var xs = [], ys = [], total = 0, axisMode = 0, tx = 0.5, ty = 0.5, recent = [], layer = null, dirty = true;
 var ranges = null;
-var redrawTask = new Task(function () { mgraphics.redraw(); });
+// One pending repaint at a time: segments can arrive faster than the screen, and re-arming a pending
+// Task on every message could keep pushing the repaint back.
+var queued = false;
+var redrawTask = new Task(function () { queued = false; mgraphics.redraw(); });
+function later(ms) { if (queued) return; queued = true; redrawTask.schedule(ms); }
 
 function size() {
     var s = mgraphics.size;
@@ -79,7 +83,7 @@ function paint() {
     else thText(total > xs.length ? xs.length + ' of ' + total : String(total), s[0] - PAD - 2, PAD + 10, THEME.dim, THEME.size, 2);
     var live = false;
     for (i = 0; i < recent.length; i++) if (now - recent[i].t < LIFE) live = true;
-    if (live) redrawTask.schedule(40);
+    if (live) later(40);
 }
 
 function points(name, shown, all, ax) {
@@ -93,7 +97,7 @@ function points(name, shown, all, ax) {
 function played(x, y, kind, dur) {
     recent.push({ x: x, y: y, kind: kind, t: Date.now() });
     if (recent.length > 24) recent.shift();
-    if (!redrawTask.running) redrawTask.schedule(15);
+    later(15);
 }
 function target(x, y) { tx = clamp(x, 0, 1); ty = clamp(y, 0, 1); mgraphics.redraw(); }
 function axis(a) { axisMode = a ? 1 : 0; mgraphics.redraw(); }
@@ -108,3 +112,4 @@ function drag(x, y) {
 }
 function onclick(x, y) { drag(x, y); }
 function ondrag(x, y, but) { if (but) drag(x, y); }
+function notifydeleted() { redrawTask.cancel(); }

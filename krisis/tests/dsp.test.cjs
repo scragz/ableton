@@ -178,3 +178,17 @@ test('extremes stay finite', () => {
     ok(run(quick(p), 0.5), JSON.stringify(p));
   }
 });
+
+test('a frozen or settled attractor keeps its normalized outputs where they were (no stretched zigzag)', () => {
+  for (const p of [{ p_crate: 5, _freezeAt: 1 }, { p_crate: 5, p_entropy: 0.05 }]) {
+    const ev = p._freezeAt ? [[p._freezeAt, { p_freeze: 1 }]] : [];
+    const r = run(quick(p), 30, { events: ev, probes: ['csx0', 'csy0', 'csz0'], every: 4410 });
+    const tail = r.probes.slice(-150);
+    for (const a of ['csx0', 'csy0', 'csz0']) {
+      const v = tail.map(q => q[a]);
+      assert.ok(Math.max(...v) - Math.min(...v) < 0.05, `${JSON.stringify(p)} ${a} moved ${Math.min(...v)}..${Math.max(...v)}`);
+      assert.ok(Math.abs(v[v.length - 1]) < 0.999, `${a} pinned at ${v[v.length - 1]}`);
+    }
+  }
+});
+

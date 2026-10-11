@@ -8,10 +8,10 @@ var cases = [
     {name:'sample-processing', p:{core_order:0, input_mute:0}, level:0.18, ms:1000},
     {name:'mono-generation', p:{core_order:0, input_mute:1, stereo:0}, ms:1000},
     {name:'stereo-generation', p:{core_order:0, input_mute:1, stereo:1}, ms:1000},
-    {name:'high-feedback', p:{core_order:2, input_mute:1, feedback:1.7, fold_depth:12, fold_stages:6, bit_depth:2, hold_samples:32}, ms:1000}
+    {name:'high-feedback', p:{core_order:2, input_mute:1, feedback:1.7, fold_depth:2.5, fold_stages:6, bit_depth:2, hold_samples:32}, ms:1000}
 ];
 var defaults = {input_trim:0, seed_level:-100, input_mute:0, core_order:0,
-    fold_stages:2, fold_depth:4, fuzz_bias:0.15, drift_rate:0.027,
+    fold_stages:2, fold_depth:1, fuzz_bias:0.15, drift_rate:0.027,
     bit_depth:14, hold_samples:1, delay_ms:7, mod_depth:0.3,
     mod_rate:0.13, feedback:1.08, ceiling:-1, drywet:100,
     stereo:1, output_trim:-12};

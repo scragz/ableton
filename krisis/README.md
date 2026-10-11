@@ -95,7 +95,7 @@ trigger and a quarter-cycle LFO offset.
 `plugin~ 1 2 3 4 5 6`: pair B (in 3-4) and pair C (in 5-6) are chosen with the two menus under the Multi
 menu. They set Live's DeviceIO routings (`this_device audio_inputs 1` / `2`) through the Live API; each
 pair is its own DeviceIO, so the two are independent (`live.routing` handles only one port per device).
-Live stores the routing with the device. Modes: **Single** (pair 1 only), **Per Voice** (A ← 1, B ← B,
+Live stores the routing with the device. Choosing a track also sets its tap to **Post FX** (after its devices, before its fader and output routing, so a track set to Sends Only still arrives). The thin meter beside each menu shows the pair's level: blue when a Multi mode is using it, grey in Single, where B and C are ignored. Modes: **Single** (pair 1 only), **Per Voice** (A ← 1, B ← B,
 C ← C), **X-Env** (Env and Trigger treadle sources read pair B; chaos Forcing reads pair C; audio from
 pair 1), **X-Excite** (pairs B + C enter every voice's source clipper, so they ring pair 1's
 resonators through Feedback / Cross; with both at 0 they do nothing).

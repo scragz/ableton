@@ -127,8 +127,9 @@ def face():
     menu('multi', 'Multi Input', ['Single', 'Per Voice', 'X-Env', 'X-Excite'], 0, [X + 6, 100, 70, 18])
     for k, y in (('routeb', 122), ('routec', 144)):
         box(k, 'umenu', [700 + (y - 122) * 4, 300, 100, 22], varname=k, presentation=1,
-            presentation_rect=[X + 6, y, 70, 18], numinlets=1, numoutlets=3, outlettype=['int', '', ''],
+            presentation_rect=[X + 6, y, 64, 18], numinlets=1, numoutlets=3, outlettype=['int', '', ''],
             items=['No Input'], parameter_enable=0, **T.umenu())
+        WELLS['in' + k[-1]] = [X + 72, y, 5, 18]      # input level beside the menu
     dial('width', 'Width', 'Width', -24, 24, 3, X + 84, 20, unit=7)
     dial('sdrive', 'S Drive', 'S Drive', -24, 36, 12, X + 84, 104, unit=4)
 
@@ -286,9 +287,9 @@ def build_patch(code):
     wire('phasor', 'dsp', 0, 6)
     wire('control', 'dsp')
     wire('dsp', 'audio'); wire('dsp', 'audio', 1, 1)
-    obj('view', f'buffer~ #0-krview @samps {dsp.VIEW}', 520, 460, no=2)
-    obj('bind-view', 'loadmess view #0-krview', 520, 500); wire('bind-view', 'dsp')
-    obj('bind-panel', 'loadmess viewbuffer #0-krview', 720, 500); wire('bind-panel', 'panel')
+    obj('view', f'buffer~ ---krview @samps {dsp.VIEW}', 520, 460, no=2)
+    obj('bind-view', 'loadmess view ---krview', 520, 500); wire('bind-view', 'dsp')
+    obj('bind-panel', 'loadmess viewbuffer ---krview', 720, 500); wire('bind-panel', 'panel')
     obj('clock', 'qmetro 33 @active 1', 720, 420)
     box('tick', 'message', [720, 460, 40, 22], text='tick', numinlets=2, numoutlets=1)
     wire('clock', 'tick'); wire('tick', 'panel')

@@ -219,3 +219,68 @@ test('a linear curve runs corner to corner inside the well', () => {
     assert.ok(TICKS_Y > gy + gh / 2, 'ticks belong at the bottom of the well');
     assert.ok(TICKS_Y + TICKS_H <= gy + gh, 'ticks must stay inside the well');
 });
+
+// Live's modulators move parameters at control rate (every few ms). Run the control
+// against a virtual clock where Task delays actually elapse.
+function clocked() {
+    let now = 0;
+    const tasks = [];
+    function Task(fn, self) { this.fn = fn; this.self = self; this.due = null; tasks.push(this); }
+    Task.prototype.schedule = function (ms) { this.due = now + (ms || 0); };
+    Task.prototype.cancel = function () { this.due = null; };
+    const c = script('fluxion-control.js', { Task });
+    // As in the patch, a per-step widget that is written relays `bank <i> <key> <v>` back.
+    const plain = c.context.patcher.getnamed.bind(c.context.patcher);
+    c.context.patcher.getnamed = name => {
+        const w = plain(name), m = /^s(\d+)_(\w+)$/.exec(name);
+        if (m && !w.relayed) {
+            const raw = w.message;
+            w.message = function (kind, v) { raw.call(this, kind, v); if (typeof kind === 'number') c.context.bank(+m[1], m[2], kind); };
+            w.relayed = true;
+        }
+        return w;
+    };
+    bankIds.forEach((ids, i) => c.context.roster(i, ...ids));
+    c.context.modpage(...modIds);
+    for (const id of ['w_selected', 'w_page', 'w_loopstart', 'w_loopend', 'w_input', 'w_all'])
+        c.context.global(id, valueof(byId[id]).parameter_initial[0]);
+    c.advance = ms => {
+        const end = now + ms;
+        for (;;) {
+            const next = tasks.filter(t => t.due !== null && t.due <= end).sort((a, b) => a.due - b.due)[0];
+            if (!next) break;
+            now = next.due; next.due = null; next.fn.call(next.self);
+        }
+        now = end;
+    };
+    return c;
+}
+
+test('the face keeps redrawing while a modulator moves the selected step', () => {
+    const c = clocked();
+    c.advance(100);
+    c.sent.length = 0;
+    // An LFO on Density, one step every 5 ms for two seconds.
+    for (let i = 0; i < 400; i++) { c.context.bank(0, 'density', 1 + (i % 16)); c.advance(5); }
+    const mirrors = c.sent.filter(m => m[1] === 'mirror').length;
+    assert.ok(mirrors >= 40 && mirrors <= 60, `${mirrors} redraws in 2 s; a debounce that restarts per change gives 0`);
+});
+
+test('ALL under a modulator copies at most once per flush, and only changed values', () => {
+    const c = clocked();
+    c.context.global('w_all', 1);
+    c.advance(100);
+    const writes = () => Object.values(c.widgets).reduce((n, w) => n + w.sets.length, 0);
+    const before = writes();
+    for (let i = 0; i < 400; i++) { c.context.bank(0, 'density', 1 + (i % 16)); c.advance(5); }
+    c.advance(100);
+    const copies = writes() - before;
+    assert.ok(copies <= 15 * 60, `${copies} parameter writes for 400 modulation steps (was 6000)`);
+    for (let bank = 1; bank < 16; bank++)
+        assert.equal(c.widgets[`s${bank}_density`].value, 1 + (399 % 16), `bank ${bank} ends on the last value`);
+    // A value that is already everywhere costs nothing.
+    const settled = writes();
+    for (let i = 0; i < 50; i++) { c.context.bank(0, 'density', 1 + (399 % 16)); c.advance(5); }
+    c.advance(100);
+    assert.equal(writes() - settled, 0, 'unchanged values are not rewritten');
+});

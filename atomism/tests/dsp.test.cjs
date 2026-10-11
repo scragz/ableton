@@ -6,12 +6,19 @@ const ring = (view) => { const g = []; for (let i = 0; i < 48; i++) g.push({ dis
 const ordered = (view) => { const g = ring(view), rp = Math.round(view.a[251]); const o = []; for (let k = 0; k < 48; k++) o.push(g[(rp + k) % 48]); return o.filter(x => x.birth > 0); };
 
 test('every source x entropy x window is finite and under the ceiling', () => {
-  for (let src = 0; src < 4; src++) for (let entropy = 0; entropy < 3; entropy++) for (const wshape of [0, 3]) {
+  for (let src = 0; src < 4; src++) for (let entropy = 0; entropy < 3; entropy++) for (const wshape of [0, 1, 2, 3]) {
     const r = run({ src, entropy, wshape, sens: 0.8 }, 1.5), s = stats(r.out);
     assert.ok(!s.nan, `nan src ${src} ent ${entropy}`);
     assert.ok(s.peak <= CEIL, `peak ${s.peak}`);
     if (src !== 2 || entropy === 0) assert.ok(r.fires > 0, `no grains src ${src} entropy ${entropy}`);
   }
+});
+
+test('windows stay within a few dB of each other (Tri is not an outlier)', () => {
+  const db = [0, 1, 2, 3].map(wshape => stats(run({ wshape }, 2).out).rmsDb);
+  // Rect is unwindowed so it is the loudest; Tri and Hann carry near-equal energy.
+  assert.ok(db[1] <= db[0] + 0.5, `tri ${db[1].toFixed(1)} dB > rect ${db[0].toFixed(1)} dB`);
+  assert.ok(Math.abs(db[1] - db[2]) < 2, `tri ${db[1].toFixed(1)} vs hann ${db[2].toFixed(1)} dB`);
 });
 
 test('free runs at Density', () => {

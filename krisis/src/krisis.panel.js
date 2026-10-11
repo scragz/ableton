@@ -13,7 +13,7 @@ var LAYOUT = /*__LAYOUT__*/null;
 var VOWELS = ['a', 'e', 'i', 'o', 'u'];
 var view = null, d = [], trailL = [], trailR = [];
 var st = { page: 0, smode: 0, spread: 50, wah: 0, attr: 0, entropy: 52, crate: 0.5, caudio: 0, freeze: 0,
-    stereo: 0, cstereo: 0, ona: 1, onb: 1, onc: 1, hset: 0, tgtx: 1, tgty: 5, tgtz: 6, depx: 0, depy: 0, depz: 0 };
+    stereo: 0, cstereo: 0, ona: 1, onb: 1, onc: 1, hset: 0, tgtx: 1, tgty: 5, tgtz: 6, depx: 0, depy: 0, depz: 0, multi: 0 };
 
 function viewbuffer(name) { view = new Buffer(name); }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -41,6 +41,20 @@ function paint() {
     spreadReadout();
     chaosWell();
     meters();
+    inputMeters();
+}
+
+// Pair B / C levels beside their routing menus (-60..0 dBFS, bottom up): shows whether a routed
+// track is actually arriving, independent of the Multi mode.
+function inputMeters() {
+    var k = ['inb', 'inc'], i;
+    for (i = 0; i < 2; i++) {
+        var g = LAYOUT.wells[k[i]];
+        if (!g) continue;
+        thWell(g[0], g[1], g[2], g[3]);
+        var pk = d[36 + i] || 0, lv = clamp((20 * Math.log(Math.max(pk, 1e-6)) / Math.LN10 + 60) / 60, 0, 1);
+        if (lv > 0) thRect(g[0], g[1] + g[3] * (1 - lv), g[2], g[3] * lv, Math.round(st.multi || 0) > 0 ? THEME.meter : THEME.dim);
+    }
 }
 
 // Voice frequencies on a log axis (20 Hz .. 20 kHz, bottom to top): left half = L / Mid voices,

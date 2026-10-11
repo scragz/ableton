@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const root = path.join(__dirname, '../device');
+// The build stages loose files in scripts/build/ (older builds wrote them to device/).
+const root = fs.existsSync(path.join(__dirname, '../scripts/build/hypna-control.js')) ? path.join(__dirname, '../scripts/build') : path.join(__dirname, '../device');
 const wav = fs.readFileSync(path.join(root,'hypna-waves.wav'));
 const waveData = Float64Array.from({length:(wav.length-44)/2},(_,i)=>wav.readInt16LE(44+i*2)/32768);
 

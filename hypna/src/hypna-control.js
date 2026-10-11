@@ -66,9 +66,31 @@ function tuning(state) {
 var state = {base: 29.135, octave: 1, transpose: 0, primes: [2, 3, 7, 31], denominator: 32, numerators: [42, 56, 62, 63]};
 var ready = false;
 
+// What each control currently shows. A parameter that just moved shows its raw value (it sent it), so
+// it only needs a `set` when snapping changed it; everything else is skipped when unchanged. Under an
+// LFO this keeps refresh() from writing 14 UI objects per step.
+var shown = {};
 function setUI(name, value) {
+    if (shown[name] === value) return;
+    shown[name] = value;
     var control = this.patcher.getnamed(name);
     if (control) control.message("set", value);
+}
+
+// Pitch readouts are text; under modulation they change every step but only need to keep up with the eye.
+var labels = {}, labelTask = null, labelQueued = false;
+function setLabel(name, text) {
+    labels[name] = text;
+    if (typeof Task === "undefined") { flushLabels(); return; }
+    if (!labelTask) labelTask = new Task(flushLabels, this);
+    if (labelQueued) return;
+    labelQueued = true;
+    labelTask.schedule(50);
+}
+function flushLabels() {
+    labelQueued = false;
+    for (var name in labels) if (labels.hasOwnProperty(name)) setUI(name, labels[name]);
+    labels = {};
 }
 
 function refresh() {
@@ -83,7 +105,7 @@ function refresh() {
     setUI("denominator", state.denominator);
     for (var v = 0; v < 5; v++) {
         outlet(0, "freq" + v, result.frequencies[v]);
-        setUI("pitch" + v, (v ? result.ratios[v - 1] + "   " : "1/1   ") + result.frequencies[v].toFixed(3) + " Hz");
+        setLabel("pitch" + v, (v ? result.ratios[v - 1] + "   " : "1/1   ") + result.frequencies[v].toFixed(3) + " Hz");
     }
 }
 
@@ -96,20 +118,26 @@ function anything() {
     else if (/^prime[0-3]$/.test(name)) state.primes[Number(name.slice(-1))] = value;
     else if (/^numerator[0-3]$/.test(name)) state.numerators[Number(name.slice(-1))] = value;
     else return;
+    shown[name] = value;
     refresh();
 }
 
 // After Live restores parameters, read them together before snapping ratios.
 // Initial output messages can arrive in any order, so defer the initial read.
 function restore() {
+    if (typeof Task !== "undefined" && labelTask) labelTask.cancel();
+    labelQueued = false;
     var names = ["base", "octave", "transpose", "denominator"];
     for (var i = 0; i < names.length; i++) state[names[i]] = Number(this.patcher.getnamed(names[i]).getvalueof());
     for (var p = 0; p < 4; p++) {
         state.primes[p] = Number(this.patcher.getnamed("prime" + p).getvalueof());
         state.numerators[p] = Number(this.patcher.getnamed("numerator" + p).getvalueof());
     }
+    shown = {denominator: state.denominator};
+    for (var q = 0; q < 4; q++) { shown["prime" + q] = state.primes[q]; shown["numerator" + q] = state.numerators[q]; }
     ready = true;
     refresh();
 }
 
+function notifydeleted() { if (labelTask) labelTask.cancel(); }
 if (typeof module !== "undefined") module.exports = {isPrime: isPrime, nearestPrime: nearestPrime, allowedValues: allowedValues, nearestAllowed: nearestAllowed, tuning: tuning};

@@ -33,6 +33,27 @@ test('action dispatch drives the worm buttons and Stop',()=>{let c=load();c.para
  c.action('corrupt');assert.ok(Object.keys(c.working).length);
  c.action('clean');assert.equal(Object.keys(c.working).length,0);
  c.param('drone',1);c.action('panic');assert.equal(c.S.drone,0);assert.equal(last(c,'gate'),0);});
+// Live's LFO/modulation streams parameter changes at UI rate. Each must stay cheap: no menu rebuilds,
+// no label refresh, and only changed frame values go to gen~.
+test('modulating a dial does not rebuild menus or resend unchanged frame values',()=>{let c=load(),calls={};
+  c.patcher.getnamed=k=>({message:(m)=>{calls[k+'.'+m]=(calls[k+'.'+m]||0)+1;}});
+  c.param('mode',1);c.commitMode();c.messages.length=0;for(const k in calls)delete calls[k];
+  for(let i=0;i<500;i++)c.param('x',64+40*Math.sin(i/7));  // mode 1: X is Pitch
+  assert.equal(calls['subpicker.clear']||0,0);assert.equal(calls['subpicker.append']||0,0);assert.equal(calls['textinput.textcolor']||0,0);
+  assert.equal(c.messages.filter(a=>a[1]==='labels').length,0);
+  const toGen=c.messages.filter(a=>a[0]===0).length;assert.ok(toGen<=500*2,`${toGen} gen~ messages for 500 pitch changes`);});
+test('modulating Phrase or Bank keeps the phrase playing until the phrase actually changes',()=>{let c=load();
+  c.param('mode',1);c.commitMode();c.param('drone',1);c.param('z',10);
+  for(let i=0;i<200;i++)c.tick();const advanced=c.frameIndex;assert.ok(advanced>0);
+  for(let i=0;i<50;i++)c.param('z',10+(i%5)*.3);  // wobble inside one phrase slot
+  assert.equal(c.frameIndex,advanced);
+  c.param('z',100);assert.equal(c.frameIndex,0);});
+test('re-sending the current Mode is a no-op; a new core rebuilds the submenu once',()=>{let c=load(),calls={};
+  c.patcher.getnamed=k=>({message:(m)=>{calls[k+'.'+m]=(calls[k+'.'+m]||0)+1;}});
+  c.param('mode',5);c.commitMode();for(const k in calls)delete calls[k];
+  for(let i=0;i<50;i++)c.param('mode',5);assert.equal(c.switching,false);assert.equal(calls['subpicker.clear']||0,0);
+  c.param('mode',6);assert.equal(calls['subpicker.clear']||0,0);c.commitMode();
+  c.param('mode',23);assert.equal(calls['subpicker.clear'],1);});
 let failed=0;for(const [n,f] of tests){try{f();console.log('PASS',n);}catch(e){failed++;console.error('FAIL',n,e.message);}}if(failed)process.exit(1);
 // Compost knobs must never retune or reselect the speech source it is recording.
 {let c=load();c.param('mode',29);c.commitMode();c.param('x',76);c.param('z',50);const before=last(c,'pitch');c.param('mode',63);c.commitMode();c.param('x',0);c.param('z',100);c.publishFrame();assert.equal(last(c,'pitch'),before);assert.equal(c.sequence[0],25);console.log('PASS Compost preserves the previous speech settings');}

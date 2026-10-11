@@ -113,6 +113,8 @@ test('routing: lists Live routing types per pair and sets the chosen one', () =>
     const pair = +this.path.split(' ').pop();
     if (prop === 'available_routing_types') return [JSON.stringify({ available_routing_types: [
       { display_name: '1-Kick', identifier: 10 }, { display_name: '2-Bass', identifier: 11 }, { display_name: 'No Input', identifier: 99 }] })];
+    if (prop === 'available_routing_channels') return JSON.stringify({ available_routing_channels: [
+      { display_name: 'Pre FX', identifier: 1 }, { display_name: 'Post FX', identifier: 2 }, { display_name: 'Post Mixer', identifier: 3 }] });
     if (prop === 'routing_type') return JSON.stringify({ routing_type: { display_name: pair === 1 ? '2-Bass' : 'No Input', identifier: pair === 1 ? 11 : 99 } });
   };
   LiveAPI.prototype.set = function (prop, v) { sets.push([this.path, prop, v]); };
@@ -124,6 +126,7 @@ test('routing: lists Live routing types per pair and sets the chosen one', () =>
   assert.deepStrictEqual(toC[toC.length - 1], [1, 'set', 2]);
   send(ctx, 'selectc', 0);
   assert.strictEqual(JSON.stringify(sets[0]), JSON.stringify(['this_device audio_inputs 2', 'routing_type', { display_name: '1-Kick', identifier: 10 }]));
+  assert.strictEqual(JSON.stringify(sets[1]), JSON.stringify(['this_device audio_inputs 2', 'routing_channel', { display_name: 'Post FX', identifier: 2 }]));
   // outside Live: no API, the menus still show something
   const off = load('krisis.routing.js', { LiveAPI: function () { throw new Error('no live'); } });
   off.ctx.init();
@@ -161,3 +164,10 @@ test('frozen amxd embeds the patch and every dependency; banks name real paramet
   assert.strictEqual(gen.numinlets, 7);
   assert.ok(p.boxes.some(x => x.box.text === 'plugin~ 1 2 3 4 5 6'));
 });
+
+test('the view buffer name is device-unique (---), never #0 (shared between instances in a top-level patcher)', () => {
+  const texts = patch().boxes.map(b => b.box.text || '').filter(t => /krview/.test(t));
+  assert.strictEqual(texts.length, 3);
+  for (const t of texts) assert.ok(/---krview/.test(t) && !/#0/.test(t), t);
+});
+

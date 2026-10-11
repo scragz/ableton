@@ -95,11 +95,30 @@ function applyMorph() {
     var b = morphed(v.morph);
     for (var i = 0; i < BUNDLE.length; i++) {
         var key = BUNDLE[i];
+        if (v[key] === b[key] && bundleShown[key] === b[key]) continue; // K is an integer: often unchanged
         v[key] = b[key];
+        bundleShown[key] = b[key];
         widget(key, 'set', shown(key, b[key]));
         engine(key);
     }
     outlet(2, 'maxlen', v.maxlen);
+}
+// Morph is a macro, so a modulator on it would rewrite five dials and send five engine params per step.
+// Apply the first move at once, then at most every 40 ms while it keeps moving, always ending on the
+// latest value.
+var bundleShown = {}, morphTask = null, morphQueued = false, morphDirty = false;
+function morphMoved() {
+    if (morphQueued) { morphDirty = true; return; }
+    applyMorph();
+    if (!morphTask) morphTask = new Task(morphTick, this);
+    morphQueued = true;
+    morphTask.schedule(40);
+}
+function morphTick() {
+    morphQueued = false;
+    if (!morphDirty) return;
+    morphDirty = false;
+    morphMoved();
 }
 
 // ---- forwarding
@@ -245,7 +264,7 @@ function qa(k, args) {
 
 function anything() {
     var k = messagename, a = arguments[0];
-    qalog('in ' + k + ' ' + arrayfromargs(arguments).join(' '));
+    if (QA) qalog('in ' + k + ' ' + arrayfromargs(arguments).join(' '));
     if (QA && k.charAt(0) === '/') { qa(k, arrayfromargs(arguments)); return; }
     var buttons = { match: match, reanalyze: reanalyze, reveal: reveal, loadbtn: loadbtn };
     if (buttons.hasOwnProperty(k)) {
@@ -258,7 +277,9 @@ function anything() {
     v[k] = val;
     if (APARAMS.hasOwnProperty(k)) { aparam(k); return; }
     if (k === 'adv') { if (inited) page(); return; }
-    if (k === 'morph' || k === 'link') { if (inited) { applyMorph(); dimming(); } return; }
+    // Only Link changes what's dimmed; Morph just moves the bundle (throttled, see morphMoved).
+    if (k === 'morph') { if (inited) morphMoved(); return; }
+    if (k === 'link') { if (inited) { bundleShown = {}; applyMorph(); dimming(); } return; }
     if (k === 'axis' || k === 'trigmode' || k === 'sync' || k === 'keytrack') if (inited) dimming();
     if (k === 'maxlen') outlet(2, 'maxlen', val);
     if (k === 'tx' || k === 'ty') outlet(3, 'target', v.tx, v.ty);
@@ -266,3 +287,4 @@ function anything() {
     gen(k);
     if (ENGINE_KEYS.indexOf(k) >= 0) engine(k);
 }
+function notifydeleted() { if (morphTask) morphTask.cancel(); }
