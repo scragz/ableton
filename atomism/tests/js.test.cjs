@@ -35,6 +35,21 @@ test('control: every parameter maps to a gen~ param inside its declared range', 
   for (const [n, v] of calls.filter(c => ranges[c[0]])) assert.ok(v >= ranges[n][0] && v <= ranges[n][1], `${n}=${v}`);
 });
 
+test('control: Trig lights, unlights after its own timer, and only counts a 0 while lit', () => {
+  const set = [], tasks = [];
+  const { ctx, calls } = load('atomism.control.js', {
+    patcher: { getnamed: (n) => n === 'trig' ? { message: (m, v) => set.push([m, v]) } : null },
+    Task: function (fn) { this.fn = fn; this.schedule = () => {}; this.cancel = () => {}; tasks.push(this); },
+  });
+  const pulses = () => calls.filter(c => c[0] === 'trigin' && c[1] === 1).length;
+  send(ctx, 'trig', 0); assert.strictEqual(pulses(), 0);           // Live resending the stored 0
+  send(ctx, 'trig', 1); assert.strictEqual(pulses(), 1);
+  send(ctx, 'trig', 0); assert.strictEqual(pulses(), 2);           // click inside the lit window
+  assert.deepStrictEqual(set[set.length - 1], ['set', 1]);
+  ctx.trigUnlight.fn(); assert.deepStrictEqual(set[set.length - 1], ['set', 0]);
+  send(ctx, 'trig', 0); assert.strictEqual(pulses(), 2);
+});
+
 test('control: Trig pulses trigin 1 then 0 on press, ignores release', () => {
   const { ctx, calls } = load('atomism.control.js', { patcher: { getnamed: () => null } });
   send(ctx, 'trig', 1);

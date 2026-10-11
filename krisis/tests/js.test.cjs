@@ -73,6 +73,20 @@ test('control: Detail pages and mode swaps hide the right widgets', () => {
   send(ctx, 'topo', 3); assert.ok(attrs.mab.active === 1 && attrs.cross.active === 0);
 });
 
+test('control: Reset lights, unlights after its own timer, and only counts a 0 while lit', () => {
+  const { attrs, patcher } = stubPatcher();
+  const { ctx, calls } = load('krisis.control.js', {
+    patcher, Task: function (fn) { this.fn = fn; this.schedule = () => {}; this.cancel = () => {}; },
+  });
+  const last = () => { const c = calls.filter(x => x[1] === 'p_creset'); return c.length ? c[c.length - 1][2] : 0; };
+  send(ctx, 'creset', 0); assert.strictEqual(last(), 0);           // Live resending the stored 0
+  send(ctx, 'creset', 1); assert.strictEqual(last(), 1);
+  send(ctx, 'creset', 0); assert.strictEqual(last(), 2);           // click inside the lit window
+  assert.strictEqual(attrs.creset.set, 1);
+  ctx.resetUnlight.fn(); assert.strictEqual(attrs.creset.set, 0);
+  send(ctx, 'creset', 0); assert.strictEqual(last(), 2);
+});
+
 test('control: Reset counts presses, Scatter seeds are deterministic, Quality and Sync map', () => {
   const { patcher } = stubPatcher();
   const { ctx, calls } = load('krisis.control.js', { patcher });

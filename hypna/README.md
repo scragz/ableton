@@ -62,6 +62,8 @@ All visible sound and tuning controls are exposed as Live parameters, with named
 
 All banks retain integer harmonics of each voice, preserving the prime-ratio tuning. Adjacent frames interpolate continuously and Wave offset has 10 ms smoothing. Bank selection crossfades over 50 ms without resetting oscillator phase; rapid selection changes finish the current fade before switching to the latest request. This is separate from the frequency **Crossfade** control.
 
+The **Wave** display beside the Table menu draws the selected bank's 16 frames as a receding stack (first frame at the front) and traces the frame being played at the current Wave offset in the display colour. It reads the same table the engine plays, at full bandwidth, and repaints at most ~30 times a second, so modulating Wave offset does not load the UI. It shows the shared table; when **Bass wave** is Sine, Triangle, or Square the fundamental is not what the trace shows.
+
 For evolving drones, automate **Wave offset** with a slow sweep. The **Wavetable** parameter can also be automated and saved in the Set. The fundamental follows the bank when **Bass wave** is set to **Wavetable**; its dedicated Sine, Triangle, and Square modes remain independent of bank selection.
 
 This release adds a factory selector, not an import browser. The wavetable is frozen into `Hypna.amxd`; only the unfrozen `Hypna.dev.amxd` needs `hypna-waves.wav` beside it. `hypna-waves.json` describes the bank layout for development and is not required at runtime.

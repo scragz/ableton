@@ -45,6 +45,11 @@ var DIRECT = {
 
 var state = {};
 var resets = 0;
+// Reset is a toggle that unlights itself (Live only draws the lit state for toggles); resetLit is true
+// from a press until the unlight.
+var resetLit = false, resetUnlight = new Task(function () { resetLit = false; setReset(0); }, this);
+function notifydeleted() { resetUnlight.cancel(); }
+function setReset(v) { var o = this.patcher ? this.patcher.getnamed('creset') : null; if (o) o.message('set', v); }
 for (var k0 in CONTROLS) if (CONTROLS.hasOwnProperty(k0)) state[k0] = CONTROLS[k0][1];
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -140,8 +145,13 @@ function anything() {
     if (!state.hasOwnProperty(k)) return;
     var v = Number(arguments[0]);
     if (k === 'creset') {
-        // momentary live.text: count presses; gen~ reseeds when the count changes
-        if (arguments[0] === 'bang' || v > 0.5) { resets += 1; outlet(0, 'p_creset', resets); }
+        // Count presses; gen~ reseeds when the count changes. A click lands as 1, or as 0 if it hits while
+        // still lit. Live also sends the stored 0 on load and on modulation steps, so a 0 only counts while lit.
+        var on = arguments[0] === 'bang' || v > 0.5;
+        if (!on && !resetLit) return;
+        if (!on) setReset(1);
+        resets += 1; outlet(0, 'p_creset', resets);
+        resetLit = true; resetUnlight.cancel(); resetUnlight.schedule(120);
         return;
     }
     if (!isFinite(v)) return;

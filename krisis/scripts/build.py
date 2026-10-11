@@ -89,7 +89,9 @@ def menu(key, long, items, init, rect, page='', **kw):
 
 def toggle(key, long, text, rect, init=0, momentary=False, page='', textoff=None):
     parameter(key, long, text, 0, 1, init, rect, cls='live.text', enum=['Off', 'On'], text=textoff or text, texton=text,
-              mode=0 if momentary else 1, page=page, **T.button())
+              mode=1, page=page, **T.button())
+    # momentary=True still builds a toggle: Live's theme never lights a momentary live.text, so the press
+    # was invisible. krisis.control.js counts the press and unlights it after 120 ms.
 
 
 def numbox(key, long, short, lo, hi, init, rect, page='', **kw):

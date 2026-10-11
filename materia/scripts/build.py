@@ -64,8 +64,12 @@ for i,kind,r in [('matrixgrid','matrix',[830,53,288,104]),('tableedit','table',[
  box(i,'jsui',[1500,500,260,90],filename='materia.editor.js',jsarguments=[kind],varname=i,numinlets=1,numoutlets=1,presentation=1,presentation_rect=r,hidden=1,border=0);wire(i,'control')
 def action(key,label,r,command,clear=False):
  r=[r[0]+80]+r[1:]
- box(key,'live.text',[1500,800+len(B),90,20],varname=key,numinlets=1,numoutlets=2,parameter_enable=0,presentation=1,presentation_rect=r,hidden=1,text=label,texton=label,mode=0)
+ # Toggle (mode 1), not momentary: Live's theme only lights a toggle, so a momentary press showed nothing.
+ # Every click outputs once (0 or 1) and fires; `delay 120` -> `set 0` unlights it without output.
+ box(key,'live.text',[1500,800+len(B),90,20],varname=key,numinlets=1,numoutlets=2,parameter_enable=0,presentation=1,presentation_rect=r,hidden=1,text=label,texton=label,mode=1)
  obj('sel_'+key,'t b',1500,900+len(B));wire(key,'sel_'+key)
+ obj('flash_'+key,'delay 120',1750,900+len(B),ni=2);wire('sel_'+key,'flash_'+key)
+ box('unflash_'+key,'message',[1750,930+len(B),50,22],text='set 0',numinlets=2,numoutlets=1);wire('flash_'+key,'unflash_'+key);wire('unflash_'+key,key)
  if clear:
   obj('dialog_'+key,'dialog "Clear registered state? This cannot be undone." "Clear" "Cancel"',1600,900+len(B),no=2);wire('sel_'+key,'dialog_'+key);msg('cmd_'+key,command,900+len(B));wire('dialog_'+key,'cmd_'+key)
  else:msg('cmd_'+key,command,900+len(B));wire('sel_'+key,'cmd_'+key)

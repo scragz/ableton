@@ -31,6 +31,13 @@ CYCLE = LAYOUT['cycle_samples']
 HARMONICS = LAYOUT['harmonics']
 PARTIALS = HARMONICS[0]
 
+# Presentation: the Wave display section sits between the Tuning/Wavetable column
+# and Voices; every section to its right moves over by its width plus the gutter.
+WAVE_SECTION = [270, 0, 168, 168]
+WAVE_RECT = [278, 20, 152, 140]
+S = WAVE_SECTION[2] + 4
+DEVICE_W = 1036 + S
+
 
 def spectrum(bank, t):
     """Original, phase-aligned spectral journeys, expressed as sine partials."""
@@ -113,6 +120,15 @@ def constants():
     }
 
 
+def wave_display():
+    """Stage the display script with the table layout it reads, from the same manifest
+    that generates the table and the engine's indexing constants."""
+    layout = dict(banks=len(BANKS), mips=len(HARMONICS), frames=FRAMES, cycle=CYCLE, scale=(FRAMES-1)/200)
+    text = (SRC/'hypna-wave.js').read_text()
+    assert text.count('/*__LAYOUT__*/null') == 1
+    (OUT/'hypna-wave.js').write_text(text.replace('/*__LAYOUT__*/null', json.dumps(layout, separators=(',', ':'))))
+
+
 def number(value):
     """Whole numbers print without a decimal point, as hand-written GenExpr would."""
     if isinstance(value, float) and value.is_integer():
@@ -184,8 +200,8 @@ def dsp_code():
 
 def make_patch(code):
     patch = dict(fileversion=1, appversion=dict(major=8, minor=6, revision=5, architecture="x64", modernui=1),
-                 classnamespace="box", rect=[80, 100, 1110, 700], openrect=[0, 0, 1036, 169],
-                 openinpresentation=1, devicewidth=1036, bglocked=1,
+                 classnamespace="box", rect=[80, 100, 1110+S, 700], openrect=[0, 0, DEVICE_W, 169],
+                 openinpresentation=1, devicewidth=DEVICE_W, bglocked=1,
                  boxes=[], lines=[], parameters={}, dependency_cache=[], autosave=0, **T.patcher_attrs())
     patch['project'] = dict(version=1, amxdtype=1768515945, readonly=0, devpathtype=0, devpath=".", autoorganize=1, hideprojectwindow=1, autolocalize=0, contents={}, layout={}, searchpath={})
 
@@ -235,10 +251,10 @@ def make_patch(code):
         wire(integer_id, prep)
         wire(prep, 'control' if tuning else 'synth')
 
-    # Fieldsets: Tuning and Wavetable stacked at left, then Voices, Motion, Space.
-    art = dict(width=1036, height=169, fieldsets=[
-        [2, 0, 264, 90, 'Tuning'], [2, 92, 264, 76, 'Wavetable'], [270, 0, 424, 168, 'Voices'],
-        [698, 0, 166, 168, 'Motion'], [868, 0, 166, 168, 'Space']])
+    # Fieldsets: Tuning and Wavetable stacked at left, then Wave, Voices, Motion, Space.
+    art = dict(width=DEVICE_W, height=169, fieldsets=[
+        [2, 0, 264, 90, 'Tuning'], [2, 92, 264, 76, 'Wavetable'], WAVE_SECTION + ['Wave'],
+        [270+S, 0, 424, 168, 'Voices'], [698+S, 0, 166, 168, 'Motion'], [868+S, 0, 166, 168, 'Space']])
     label('prime-label', 'Primes', 10, 22, 62)
     for i, value in enumerate([2, 3, 7, 31]):
         param('prime'+str(i), 'Prime '+str(i+1), value, 2 if i==0 else 1, 32767, 74+i*47, 22, 44, integer=True, tuning=True)
@@ -256,32 +272,32 @@ def make_patch(code):
     param('wavetable', 'Wavetable', 0, 0, len(BANKS)-1, 74, 140, 184, enum=BANKS)
 
     for title, x, w in [('Voice', 280, 56), ('Gate', 338, 36), ('Numerator', 380, 66), ('Ratio / Hz', 452, 116), ('Gain', 572, 54), ('Pan', 632, 54)]:
-        label('header-'+title, title, x, 20, w)
+        label('header-'+title, title, x+S, 20, w)
     for i in range(5):
         y = 40+i*25
-        label('voice'+str(i), 'Fund.' if i==0 else 'Tone '+str(i), 280, y, 56)
-        param('gate'+str(i), 'Gate '+str(i), 0, 0, 1, 338, y, 36, enum=['Off', 'On'], toggle=True)
+        label('voice'+str(i), 'Fund.' if i==0 else 'Tone '+str(i), 280+S, y, 56)
+        param('gate'+str(i), 'Gate '+str(i), 0, 0, 1, 338+S, y, 36, enum=['Off', 'On'], toggle=True)
         if i:
-            param('numerator'+str(i-1), 'Numerator '+str(i), [42,56,62,63][i-1], 1, 1024, 380, y, 66, integer=True, tuning=True)
+            param('numerator'+str(i-1), 'Numerator '+str(i), [42,56,62,63][i-1], 1, 1024, 380+S, y, 66, integer=True, tuning=True)
         else:
-            label('fundamental-ratio', '1/1', 380, y, 66, 'dim', justify=1)
-        readout('pitch'+str(i), 452, y, 116)
-        param('gain'+str(i), 'Gain '+str(i), 0, -40, 6, 572, y, 54, unit=4)
+            label('fundamental-ratio', '1/1', 380+S, y, 66, 'dim', justify=1)
+        readout('pitch'+str(i), 452+S, y, 116)
+        param('gain'+str(i), 'Gain '+str(i), 0, -40, 6, 572+S, y, 54, unit=4)
         if i:
-            param('pan'+str(i), 'Pan '+str(i), 0, -100, 100, 632, y, 54, unit=0)
+            param('pan'+str(i), 'Pan '+str(i), 0, -100, 100, 632+S, y, 54, unit=0)
         else:
-            label('center', 'Center', 632, y, 54, 'dim', justify=1)
+            label('center', 'Center', 632+S, y, 54, 'dim', justify=1)
 
     for i, (name, title, default, lo, hi, unit) in enumerate([
         ('wavepos','Wave Offset',0,-100,100,0), ('attack','Attack',10,0,30000,2),
         ('release','Release',1000,0,60000,2), ('slew','Slew',0,0,10000,2), ('crossfade','Crossfade',20,0,10000,2)]):
-        label(name+'-label', title, 708, 24+i*27, 72)
-        param(name,title,default,lo,hi,780,24+i*27,76,unit=unit)
+        label(name+'-label', title, 708+S, 24+i*27, 72)
+        param(name,title,default,lo,hi,780+S,24+i*27,76,unit=unit)
     for i, (name, title, default, lo, hi, unit) in enumerate([
         ('wet','Reverb Mix',0,0,100,5), ('revtime','Reverb Time',1700,400,30000,2),
         ('size','Size',100,1,100,5), ('damping','High Damp',60,0,100,0), ('master','Output',-12,-60,0,4)]):
-        label(name+'-label', title, 878, 24+i*27, 72)
-        param(name,title,default,lo,hi,950,24+i*27,76,unit=unit)
+        label(name+'-label', title, 878+S, 24+i*27, 72)
+        param(name,title,default,lo,hi,950+S,24+i*27,76,unit=unit)
 
     gen = dict(fileversion=1, classnamespace="dsp.gen", rect=[100, 100, 950, 700], boxes=[
         dict(box=dict(id='code', maxclass='codebox', code=code, numinlets=0, numoutlets=4, patching_rect=[40, 40, 850, 570]))], lines=[])
@@ -305,12 +321,24 @@ def make_patch(code):
     label('raw-comment','Gen outputs 3 and 4: raw fundamental and envelope inspection taps.',400,430,550)
     # Inspection guidance belongs in the editor, not the device presentation.
     patch['boxes'][-1]['box']['presentation'] = 0
+    # Wave display beside the Table menu. It hears the bank and offset messages gen~ gets,
+    # reads the factory buffer~ directly, and repaints on its own ~30 Hz clock.
+    box('wave', 'jsui', rect=WAVE_RECT, presentation=1, presentation_rect=WAVE_RECT, filename='hypna-wave.js',
+        varname='wave', border=0, ignoreclick=1, numinlets=1, numoutlets=0, parameter_enable=0)
+    box('wave-bind', text='loadmess viewbuffer hypna_factory_v2', rect=[560, 260, 230, 22])
+    wire('wave-bind', 'wave')
+    wire('wavetable-message', 'wave'); wire('wavepos-message', 'wave')
+    # Re-read once the device is ready, in case buffer~ was still loading at loadmess.
+    box('wave-refresh', klass='message', text='refresh', rect=[120, 410, 60, 22])
+    wire('init-defer', 'wave-refresh'); wire('wave-refresh', 'wave')
+
     # Background art sits last: Max draws later boxes behind earlier ones in this build's ordering.
-    box('art', 'jsui', rect=[0, 0, 1036, 169], presentation=1, presentation_rect=[0, 0, 1036, 169], filename='hypna-art.js',
+    box('art', 'jsui', rect=[0, 0, DEVICE_W, 169], presentation=1, presentation_rect=[0, 0, DEVICE_W, 169], filename='hypna-art.js',
         border=0, ignoreclick=1, background=1, numinlets=1, numoutlets=1, outlettype=[''], parameter_enable=0)
     T.write_jsui(OUT, 'hypna', art)
     patch['dependency_cache'] = [dict(name='hypna-control.js',type='TEXT',implicit=1),dict(name='hypna-waves.wav',type='WAVE',implicit=1),
-                                 dict(name='hypna-theme.js',type='TEXT',implicit=1),dict(name='hypna-art.js',type='TEXT',implicit=1)]
+                                 dict(name='hypna-theme.js',type='TEXT',implicit=1),dict(name='hypna-art.js',type='TEXT',implicit=1),
+                                 dict(name='hypna-wave.js',type='TEXT',implicit=1)]
     patch['parameters']['parameterbanks'] = {
         '0': dict(index=0,name='Tuning',parameters=['base','octave','transpose','denominator','numerator0','numerator1','numerator2','numerator3']),
         '1': dict(index=1,name='Tone',parameters=['wavepos','shape','attack','release','slew','crossfade','wet','master']),
@@ -390,6 +418,7 @@ if __name__ == '__main__':
     (OUT/'hypna-engine.genexpr').write_text(code)
     # copy2 keeps the source timestamp, which the frozen directory records.
     shutil.copy2(SRC/'hypna-control.js', OUT/'hypna-control.js')
+    wave_display()
     data = json.dumps(make_patch(code), indent=2).encode()+b'\n'
     (OUT/'Hypna.maxpat').write_bytes(data)
     # Development device: the patch alone, reading its dependencies from device/.

@@ -94,7 +94,7 @@ function normalizeState(input) {
         var target = result.steps[i];
         for (var j = 0; j < STEP_FIELDS.length; j++) {
             var f = STEP_FIELDS[j];
-            target[f[0]] = Math.round(bounded(s[f[0]], f[2], f[3], target[f[0]]) / f[4]) * f[4];
+            target[f[0]] = quantize(f, bounded(s[f[0]], f[2], f[3], target[f[0]]));
         }
         target.curveVariant = Math.round(bounded(s.curveVariant, 0,
             target.divisions === 1 ? 0 : target.divisions, 0));
@@ -120,10 +120,16 @@ function fieldSpec(key) {
     return null;
 }
 
+// Integer fields snap to their quantum; fractional quanta (curve, differential) are
+// continuous -- rounding them to 0.05 stair-stepped every drag and modulator.
+function quantize(spec, n) {
+    return spec[4] >= 1 ? Math.round(n / spec[4]) * spec[4] : n;
+}
+
 function clampField(spec, value) {
     var n = Number(value);
     if (!isFinite(n)) return spec[2];
-    return Math.round(Math.max(spec[2], Math.min(spec[3], n)) / spec[4]) * spec[4];
+    return quantize(spec, Math.max(spec[2], Math.min(spec[3], n)));
 }
 
 // [key, label, min, max, quantum, neutral, mode]. "add" offsets in the field's own

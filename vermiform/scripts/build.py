@@ -57,13 +57,13 @@ L1,R1=SPEECH_X+8,SPEECH_X+8+64+12
 for i,(k,label) in enumerate([('stretch','1/32'),('drone','Drone'),('armed','Arm')]):button(k,label,[L1,22+i*20,64,18])
 button('trigger','Trigger',[L1,ACT1,64,18])
 for row,(k,label,v) in enumerate([('speed','Speed',64),('x','X',64),('y','Y',48),('z','Z',0)]):tiny(k,label,0,127,v,R1,row)
-# Momentary UI trigger, while retaining its Live parameter and first macro bank.
-next(b['box'] for b in B if b['box']['id']=='trigger')['mode']=0
+# Trigger keeps its Live parameter and first macro bank, but as a toggle (mode 1) rather than momentary:
+# Live's theme never lights a momentary live.text, so the press was invisible. triggerpress() in the control
+# script fires on the press and unlights it after 120 ms; it ignores a 0 unless lit, because Live also
+# outputs the parameter on load and on every modulation step.
 L[:]=[l for l in L if l['patchline']['source'][0]!='trigger']
-# sel 1: the momentary parameter reports both press (1) and release (0), and Live also outputs it on load
-# and on every modulation step, so only a 1 may restart the phrase / toggle freeze.
-obj('trigger-sel','sel 1',1250,370,ni=2,no=2);box('trigger-msg','message',[1250,400,60,22],text='trigger')
-wire('trigger','trigger-sel');wire('trigger-sel','trigger-msg');wire('trigger-msg','control')
+obj('trigger-press','prepend triggerpress',1250,370)
+wire('trigger','trigger-press');wire('trigger-press','control')
 action('panic','Stop',[L1,ACT2,64,18])
 # Text for the TTS modes (7, 24, 30, 39, 40); Return commits it, Trigger replays it. Other modes ignore it.
 box('textinput','textedit',[20,740,220,45],varname='textinput',presentation=1,presentation_rect=[10,82,204,22],text='the worm speaks',lines=1,keymode=1,outputmode=1,numinlets=1,numoutlets=4,**T.textedit())

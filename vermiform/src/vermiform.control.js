@@ -210,10 +210,15 @@ function allNotesOff(){notes=[];sustained={};pedal=false;if(!S.drone){gateOpen=f
 // shortly after, and dispatches here so an auto-corrupt from Rate never flashes the Corrupt button.
 function action(k){flashTask.cancel();flashTask.schedule(120);
  if(k=='corrupt')corrupt();else if(k=='clean')clean();else if(k=='panic')panic();else if(k=='trigger')trigger();}
+// Trigger is a parameter, so it unlights on its own timer rather than with the ACTIONS (which aren't).
+// A click lands as 1, or as 0 if it hits while still lit; a 0 while unlit is Live resending the value.
+var trigLit=false,trigUnlight=new Task(function(){trigLit=false;ui('trigger','set',0);},this);
+function triggerpress(v){var on=v===undefined||v==='bang'||Number(v)>0.5;if(!on&&!trigLit)return;if(!on)ui('trigger','set',1);
+ trigLit=true;trigUnlight.cancel();trigUnlight.schedule(120);trigger();}
 function unflash(){for(var i=0;i<ACTIONS.length;i++)ui(ACTIONS[i],'set',0);}
 function dirty(){dirtyTask.cancel();dirtyTask.schedule(100);}
 function storeState(){var state=JSON.stringify({text:textValue,list:phoneList});ui('memory','set',state);}
 function restore(){var raw=arrayfromargs(arguments).join(' ');try{var d=JSON.parse(raw);if(typeof d.text=='string')textValue=d.text.slice(0,160);if(d.list&&d.list.length)phoneList=d.list.slice(0,16);ui('textinput','set',textValue);resequence();}catch(e){}}
 function init(){if(ready)return;ready=true;ui('textinput','set',textValue);selectMode();frameTask.interval=5;frameTask.repeat();}
 function loadbang(){init();}
-function notifydeleted(){frameTask.cancel();switchTask.cancel();dirtyTask.cancel();flashTask.cancel();}
+function notifydeleted(){frameTask.cancel();switchTask.cancel();dirtyTask.cancel();flashTask.cancel();trigUnlight.cancel();}

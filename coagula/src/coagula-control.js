@@ -268,7 +268,9 @@ function anything() {
     if (QA && k.charAt(0) === '/') { qa(k, arrayfromargs(arguments)); return; }
     var buttons = { match: match, reanalyze: reanalyze, reveal: reveal, loadbtn: loadbtn };
     if (buttons.hasOwnProperty(k)) {
-        if (a === undefined || a === 'bang' || Number(a) > 0.5) buttons[k]();
+        // Action buttons are toggles that the patch unlights after 120 ms, so a click lands as 1 or
+        // (inside the lit window) 0; either is one press.
+        buttons[k]();
         return;
     }
     var val = Number(a);

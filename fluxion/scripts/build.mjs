@@ -84,7 +84,9 @@ let stash = 0;
     wire(id, 0, 'editor', 0);
   });
 
-// unitstyle: 0 plain, 5 percent, 9 enum. type: 0 float, 1 int, 2 enum.
+// unitstyle: 0 Int, 1 Float, 5 percent, 9 enum. type: 0 float, 1 int, 2 enum.
+// unitstyle 0 is NOT "plain": it is Int, which displays and drags a float
+// parameter in whole-number jumps. Float parameters must default to 1.
 function widget(id, longname, shortname, rect, opts = {}) {
   const items = opts.enum;
   const cls = opts.button ? 'live.text' : items ? 'live.menu' : 'live.numbox';
@@ -93,7 +95,7 @@ function widget(id, longname, shortname, rect, opts = {}) {
     parameter_type: items ? 2 : opts.float ? 0 : 1,
     parameter_mmin: opts.lo === undefined ? 0 : opts.lo,
     parameter_mmax: opts.hi === undefined ? (items ? items.length - 1 : 1) : opts.hi,
-    parameter_unitstyle: items ? 9 : opts.unitstyle || 0,
+    parameter_unitstyle: items ? 9 : opts.unitstyle !== undefined ? opts.unitstyle : opts.float ? 1 : 0,
     parameter_initial_enable: opts.initial === undefined ? 0 : 1,
     parameter_linknames: 1,
   };
@@ -213,14 +215,14 @@ GLOBAL_MODS.forEach((g, i) => {
   const [key, label, lo, hi, quantum, neutral, mode] = g;
   const id = 'g_' + key;
   modParam(id, 'Global ' + label, 'G ' + label, [(i < 4 ? 18 : 288) + 90, 66 + (i % 4) * 19, 80, 18],
-    { lo, hi, initial: neutral, float: quantum < 1, unitstyle: mode === 'scale' ? 5 : 0 });
+    { lo, hi, initial: neutral, float: quantum < 1, unitstyle: mode === 'scale' ? 5 : undefined });
   relay(id, 'gmod ' + key, 'engine');
 });
 for (let slot = 0; slot < MOD_SLOTS; slot++) {
   const name = 'Mod ' + (slot + 1), short = 'M' + (slot + 1), y = 66 + (slot + 1) * 19;
   const fields = [['target', 'Target', [648, y, 150, 18], { enum: MOD_TARGETS, initial: 0 }],
                   ['step', 'Step', [812, y, 74, 18], { lo: 0, hi: 16, initial: 0 }],
-                  ['amount', 'Amount', [902, y, 84, 18], { lo: -100, hi: 100, initial: 0, unitstyle: 5 }]];
+                  ['amount', 'Amount', [902, y, 84, 18], { lo: -100, hi: 100, initial: 0, float: true, unitstyle: 5 }]];
   for (const [field, label, rect, opts] of fields) {
     const id = `m${slot}_${field}`;
     modParam(id, `${name} ${label}`, `${short} ${label}`, rect, opts);

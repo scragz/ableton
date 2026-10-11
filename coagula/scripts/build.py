@@ -94,13 +94,24 @@ def toggle(key, long, short, rect, text=None, init=0, **kw):
 
 
 def button(key, text, rect, **kw):
-    """Momentary live.text that carries no value: not a parameter."""
+    """Action live.text that carries no value: not a parameter.
+
+    A toggle (mode 1), not momentary: Live's theme only lights a toggle, so a momentary press showed
+    nothing. Each click outputs once (0 or 1) and the control script fires on either; `delay 120` ->
+    `set 0` unlights it without output."""
     x, y = spot()
-    box(key, 'live.text', [x, y, rect[2], rect[3]], varname=key, parameter_enable=0, text=text, texton=text, mode=0,
+    box(key, 'live.text', [x, y, rect[2], rect[3]], varname=key, parameter_enable=0, text=text, texton=text, mode=1,
         numinlets=1, numoutlets=2, presentation=1, presentation_rect=rect, **T.button(), **kw)
     obj('p-' + key, 'prepend ' + key, x, y + 50, w=110)
     wire(key, 'p-' + key)
     wire('p-' + key, 'control')
+    obj('b-' + key, 't b', x + 120, y + 25, w=30)  # a number into delay's left inlet would reset its time
+    wire(key, 'b-' + key)
+    obj('f-' + key, 'delay 120', x + 120, y + 50, ni=2, w=70)
+    wire('b-' + key, 'f-' + key)
+    msg('u-' + key, 'set 0', x + 120, y + 80)
+    wire('f-' + key, 'u-' + key)
+    wire('u-' + key, key)
 
 
 def label(key, text, rect, **kw):

@@ -74,7 +74,7 @@ assert json.loads(outer('Hypna.dev.amxd').rstrip(b'\0')) == source
 
 # The distribution device is frozen: patcher plus every dependency, in one file.
 frozen = unfreeze(outer('Hypna.amxd'))
-assert list(frozen) == ['Hypna.amxd', 'hypna-control.js', 'hypna-waves.wav', 'hypna-theme.js', 'hypna-art.js']
+assert list(frozen) == ['Hypna.amxd', 'hypna-control.js', 'hypna-waves.wav', 'hypna-theme.js', 'hypna-art.js', 'hypna-wave.js']
 kind, flag, patch_data = frozen['Hypna.amxd']
 assert (kind, flag) == ('JSON', 17)
 doc = json.loads(patch_data.rstrip(b'\0'))
@@ -82,7 +82,7 @@ doc = json.loads(patch_data.rstrip(b'\0'))
 assert doc['patcher'].pop('project')['readonly'] == 1
 assert source['patcher'].pop('project')['readonly'] == 0
 assert doc == source
-for dependency in ['hypna-control.js', 'hypna-waves.wav', 'hypna-theme.js', 'hypna-art.js']:
+for dependency in ['hypna-control.js', 'hypna-waves.wav', 'hypna-theme.js', 'hypna-art.js', 'hypna-wave.js']:
     kind, flag, data = frozen[dependency]
     assert flag == 0 and data == (root/dependency).read_bytes(), dependency
 assert frozen['hypna-control.js'][0] == 'TEXT'
@@ -100,7 +100,7 @@ def check(p):
         if 'patcher' in b: check(b['patcher'])
         if b.get('presentation'):
             x,y,w,h=b['presentation_rect']
-            assert x>=0 and y>=0 and x+w<=1110 and y+h<=169, b['id']
+            assert x>=0 and y>=0 and x+w<=doc['patcher']['devicewidth'] and y+h<=169, b['id']
 check(doc['patcher'])
 p=doc['patcher']
 boxes={x['box']['id']:x['box'] for x in p['boxes']}
@@ -142,5 +142,21 @@ assert boxes['wavetable-message']['text']=='prepend wavetable'
 assert any(e['patchline']['source']==['wavetable-message',0] and e['patchline']['destination']==['synth',0] for e in p['lines'])
 assert 'wavetable' in p['parameters']['parameterbanks']['3']['parameters']
 assert 'hypna_factory_v2' in boxes['table']['text']
+# The wave display reads the table the engine plays, with the manifest's layout,
+# and hears the same bank and offset messages.
+assert boxes['wave']['filename']=='hypna-wave.js' and boxes['wave']['ignoreclick']==1
+assert boxes['wave-bind']['text']=='loadmess viewbuffer hypna_factory_v2'
+for source in ['wave-bind','wavetable-message','wavepos-message','wave-refresh']:
+    assert any(e['patchline']['source'][0]==source and e['patchline']['destination'][0]=='wave' for e in p['lines']), source
+display=(root/'hypna-wave.js').read_text()
+injected=json.loads(re.search(r'var LAYOUT = (\{[^\n]*\});',display).group(1))
+assert injected==dict(banks=banks,mips=mips,frames=frames,cycle=cycle,scale=(frames-1)/200)
+# Nothing else in presentation overlaps the display (the background art sits behind it).
+wx,wy,ww,wh=boxes['wave']['presentation_rect']
+for name,b in boxes.items():
+    if b.get('presentation') and name not in ('wave','art'):
+        x,y,w,h=b['presentation_rect']
+        assert x+w<=wx or x>=wx+ww or y+h<=wy or y>=wy+wh, name
+
 print('Frozen and development AMXD containers, patch wiring, parameter persistence metadata, '
       'presentation bounds, and wavetable checks passed.')

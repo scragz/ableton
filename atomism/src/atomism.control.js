@@ -22,6 +22,11 @@ var DIRECT = {
     output: ['outdb', 1]
 };
 var trigLow = new Task(function () { outlet(0, 'trigin', 0); });
+// Trig is a toggle that unlights itself (Live only draws the lit state for toggles). trigLit is true
+// from a press until the unlight.
+var trigLit = false, trigUnlight = new Task(function () { trigLit = false; setTrig(0); }, this);
+function setTrig(v) { var o = this.patcher.getnamed('trig'); if (o) o.message('set', v); }
+function notifydeleted() { trigLow.cancel(); trigUnlight.cancel(); }
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
@@ -65,9 +70,13 @@ function init() { for (var k in state) if (k !== 'trig') send(k); }
 function anything() {
     var k = messagename;
     if (k === 'trig') {
-        // live.text in button mode: fire on the press (a value, or a bang).
-        var a = arguments[0];
-        if (a === undefined || a === 'bang' || Number(a) > 0.5) pulse();
+        // A click lands as 1, or as 0 if it hits while still lit. Live also sends the stored 0 on load
+        // and on modulation steps, so a 0 only counts as a press while lit.
+        var a = arguments[0], on = a === undefined || a === 'bang' || Number(a) > 0.5;
+        if (!on && !trigLit) return;
+        if (!on) setTrig(1);
+        pulse();
+        trigLit = true; trigUnlight.cancel(); trigUnlight.schedule(120);
         return;
     }
     var v = Number(arguments[0]);

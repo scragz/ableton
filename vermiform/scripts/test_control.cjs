@@ -54,6 +54,12 @@ test('re-sending the current Mode is a no-op; a new core rebuilds the submenu on
   for(let i=0;i<50;i++)c.param('mode',5);assert.equal(c.switching,false);assert.equal(calls['subpicker.clear']||0,0);
   c.param('mode',6);assert.equal(calls['subpicker.clear']||0,0);c.commitMode();
   c.param('mode',23);assert.equal(calls['subpicker.clear'],1);});
+test('Trigger lights on press, unlights itself, and ignores Live resending 0',()=>{let c=load(),set=[],n=0;c.patcher.getnamed('trigger').message=(...a)=>set.push(a);c.trigger=()=>n++;
+ c.triggerpress(0);assert.equal(n,0);  // load / modulation resend while unlit
+ c.triggerpress(1);assert.equal(n,1);assert.equal(c.trigLit,true);
+ c.triggerpress(0);assert.equal(n,2);assert.deepEqual(set.at(-1),['set',1]);  // second click inside the lit window
+ c.trigUnlight.fn();assert.deepEqual(set.at(-1),['set',0]);assert.equal(c.trigLit,false);
+ c.triggerpress(0);assert.equal(n,2);});
 let failed=0;for(const [n,f] of tests){try{f();console.log('PASS',n);}catch(e){failed++;console.error('FAIL',n,e.message);}}if(failed)process.exit(1);
 // Compost knobs must never retune or reselect the speech source it is recording.
 {let c=load();c.param('mode',29);c.commitMode();c.param('x',76);c.param('z',50);const before=last(c,'pitch');c.param('mode',63);c.commitMode();c.param('x',0);c.param('z',100);c.publishFrame();assert.equal(last(c,'pitch'),before);assert.equal(c.sequence[0],25);console.log('PASS Compost preserves the previous speech settings');}

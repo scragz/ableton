@@ -63,8 +63,10 @@ def tab(key, label, items, init, rect):
 
 
 def toggle(key, label, rect, momentary=False):
+    # momentary=True still builds a toggle (mode 1): Live's theme never lights a momentary live.text,
+    # so the press was invisible. The control script fires on the press and unlights it after 120 ms.
     parameter(key, label, 0, 1, 0, rect, cls='live.text', enum=['Off', 'On'], text=label, texton=label,
-              mode=0 if momentary else 1, **T.button())
+              mode=1, **T.button())
 
 
 def build():

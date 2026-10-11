@@ -60,8 +60,14 @@ def patch():
                        ('glidelabel','Glide',[607,116,58,15]),('vcalabel','VCA',[675,116,58,15])]:label(key,text,r)
     for key,text,r in [('randomize','Random',[222,133,71,18]),('panic','Panic',[300,133,71,18])]:
         box(key,'live.text',[1100,500,80,20],varname=key,presentation=1,presentation_rect=r,
-            mode=0,text=text,texton=text,parameter_enable=0,numinlets=1,numoutlets=2)
+            mode=1,text=text,texton=text,parameter_enable=0,numinlets=1,numoutlets=2)
+        # Toggle, not momentary (mode 0): Live's theme only lights a toggle, so a momentary press
+        # shows nothing. One output per click (0 or 1) fires the action; 120 ms later `set 0` unlights
+        # it without output. Same pattern as vermiform/materia/coagula action buttons.
         obj('b_'+key,'t b');wire(key,'b_'+key)
+        obj('f_'+key,'delay 120',1200,500,ni=2);wire('b_'+key,'f_'+key)
+        box('u_'+key,'message',[1200,540,50,20],text='set 0',numinlets=2,numoutlets=1)
+        wire('f_'+key,'u_'+key);wire('u_'+key,key)
         box('m_'+key,'message',[1100,540,80,20],text=key,numinlets=2,numoutlets=1)
         wire('b_'+key,'m_'+key);wire('m_'+key,'control')
     obj('control','js vril.control.js',20,240,varname='control')
