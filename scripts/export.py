@@ -1,29 +1,35 @@
 #!/usr/bin/env python3
-"""Copy built Grimoire devices (<folder>/device/<Name>.amxd) into ./dist and the Ableton User Library.
+"""Export built Grimoire devices to ./dist, a ZIP, and the Ableton User Library.
 
-  scripts/export.py                 dist + library, every device in DEVICES
+  scripts/export.py                 dist + ZIP + library, every device in DEVICES
   scripts/export.py krisis syzygy   dist gets everything; library gets only these (folder names)
   scripts/export.py -n              dry run
 
 ./dist is flat (dist/<Name>.amxd) and always mirrors every built device; stale .amxd removed.
 Library: $ABLETON_USER_LIBRARY/<Category>/$GRIMOIRE_SUBDIR/<Name>.amxd, category from the
 .amxd header devicecode (bytes 8-11): aaaa -> Effects, iiii -> Instruments, mmmm -> MIDI Effects.
+ZIP: dist/Grimoire.zip contains every listed device and manuals/<folder>.pdf under
+<Category>/$GRIMOIRE_SUBDIR/, ready to extract into the User Library. Folder filters
+only affect the library copy. Missing builds/manuals prevent updating the ZIP.
 Unchanged files are skipped. Does not build: run each device's build script first.
 """
 from __future__ import annotations
 
 import argparse
 import filecmp
+import io
 import os
 import shutil
 import sys
 from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 
 # Relative to the repo root. Add new devices here.
 DEVICES = [
+    "amalgama/device/Amalgama.amxd",
     "atomism/device/Atomism.amxd",
     "calcinatio/device/Calcinatio.amxd",
     "chiasmus/device/Chiasmus.amxd",
@@ -31,6 +37,7 @@ DEVICES = [
     "materia/device/Materia.amxd",
     "autocatalysis/device/Autocatalysis.amxd",
     "coagula/device/Coagula.amxd",
+    "amalgama/device/Amalgama.amxd",
     "hypna/device/Hypna.amxd",
     "soma/device/Soma.amxd",
     "syzygy/device/Syzygy.amxd",
@@ -63,6 +70,32 @@ def put(src: Path, dest: Path, label: str, dry: bool) -> bool:
     return True
 
 
+def bundle(entries: list[tuple[Path, str]], dry: bool) -> None:
+    """Create a reproducible ZIP with paths relative to the User Library."""
+    dest = DIST / "Grimoire.zip"
+    if dry:
+        print(f"zip      dist/{dest.name}  ({len(entries)} files)")
+        for _, name in entries:
+            print(f"  {name}")
+        return
+
+    data = io.BytesIO()
+    with ZipFile(data, "w", compression=ZIP_DEFLATED) as archive:
+        for src, name in entries:
+            info = ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            info.compress_type = ZIP_DEFLATED
+            archive.writestr(info, src.read_bytes())
+    content = data.getvalue()
+    if dest.is_file() and dest.read_bytes() == content:
+        print(f"same     dist/{dest.name}")
+        return
+    print(f"zip      dist/{dest.name}  ({len(entries)} files)")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(content)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -85,10 +118,11 @@ def main(argv: list[str] | None = None) -> int:
 
     have_lib = lib.is_dir()
     if not have_lib:
-        print(f"User Library not found: {lib} (set ABLETON_USER_LIBRARY) — dist only", file=sys.stderr)
+        print(f"User Library not found: {lib} (set ABLETON_USER_LIBRARY) — dist + ZIP only", file=sys.stderr)
 
     copied = same = missing = matched = removed = 0
     keep: set[str] = set()
+    entries: list[tuple[Path, str]] = []
 
     for rel in DEVICES:
         folder = rel.split("/", 1)[0]
@@ -109,6 +143,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"SKIP     {rel}  (unknown devicecode {code.decode('latin-1')!r})")
             missing += 1
             continue
+
+        archive_dir = Path(cat) / subdir
+        entries.append((src, (archive_dir / name).as_posix()))
+        manual = ROOT / "manuals" / f"{folder}.pdf"
+        if manual.is_file():
+            entries.append((manual, (archive_dir / manual.name).as_posix()))
+        else:
+            print(f"MISSING  manuals/{folder}.pdf")
+            missing += 1
 
         if put(src, DIST / name, f"dist/{name}", dry):
             copied += 1
@@ -134,6 +177,11 @@ def main(argv: list[str] | None = None) -> int:
     if wanted_set and matched == 0:
         print(f"no device matched: {' '.join(args.folders)}", file=sys.stderr)
         return 2
+
+    if missing:
+        print("SKIP     dist/Grimoire.zip  (missing or invalid devices/manuals; existing ZIP kept)")
+    else:
+        bundle(entries, dry)
 
     if dry:
         print("(dry run)")
