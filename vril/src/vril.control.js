@@ -3,7 +3,8 @@ autowatch = 0;
 inlets = 1;
 outlets = 1;
 var held = [], sustain = false, bendValue = 0;
-function emit(k,v) { outlet(0,k,v); }
+// Gen-side Params are prefixed so none shadows a gen~ operator (mix, rate, gate).
+function emit(k,v) { outlet(0,'v_'+k,v); }
 function init() {
     for (var i=0;i<SCHEMA.length;i++) {
         var p=SCHEMA[i], o=this.patcher.getnamed(p.key);
@@ -44,9 +45,17 @@ function cc(value,controller) {
 }
 function bend(v) { bendValue=v*2; emit('bend',bendValue); }
 function panic() { held=[]; sustain=false; emit('gate',0); emit('velocity',0); this.patcher.getnamed('playmode').message(0); outlet(0,'reset'); }
+// Random draws Seed and Scan; with "Rnd B/T" on it also draws Basis (whole semitones,
+// +-2 octaves, so MIDI stays in tune) and Time (log-uniform 20-8000 ms).
 function randomize() {
-    this.patcher.getnamed('seed').message(Math.random()*100);
-    this.patcher.getnamed('scan').message(Math.random()*100);
+    var pt=this.patcher;
+    pt.getnamed('seed').message(Math.random()*100);
+    pt.getnamed('scan').message(Math.random()*100);
+    var scope=pt.getnamed('randscope');
+    if(scope && Number(scope.getvalueof())>0) {
+        pt.getnamed('basis').message(Math.round(Math.random()*48-24));
+        pt.getnamed('time').message(20*Math.pow(400,Math.random()));
+    }
 }
 
 // live.routing reports current indices and available labels independently.

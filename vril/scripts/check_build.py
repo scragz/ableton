@@ -42,8 +42,8 @@ def check():
         return boxes
     boxes=graph(p)
     controls=[b for b in boxes.values() if b.get('parameter_enable')]
-    assert len(controls)==30 and all(b['maxclass'].startswith('live.') for b in controls)
-    assert len(boxes['algorithm']['saved_attribute_attributes']['valueof']['parameter_enum'])==9
+    assert len(controls)==31 and all(b['maxclass'].startswith('live.') for b in controls)
+    assert len(boxes['algorithm']['saved_attribute_attributes']['valueof']['parameter_enum'])==18
     rects=[]
     for b in controls:
         x,y,w,h=b['presentation_rect'];assert x>=0 and y>=0 and x+w<=1127 and y+h<=169
@@ -51,9 +51,9 @@ def check():
         rects.append((b['id'],[x,y,w,h]))
     after=set(p.relative_to(ROOT) for p in ROOT.rglob('*') if p.is_file() and '.git' not in p.parts)
     assert after-before<={Path('device/Vril.amxd')},after-before
-    assert {p.name for p in (ROOT/'device').iterdir()}=={'Vril.amxd'}
+    assert {p.name for p in (ROOT/'device').iterdir()}-{'.DS_Store'}=={'Vril.amxd'}
     subprocess.run([sys.executable,str(ROOT/'scripts/build.py')],check=True)
     assert data==(ROOT/'device/Vril.amxd').read_bytes(), 'Build must be deterministic'
-    print('PASS: instrument header, embedded dependency closure, patch graph, 28 native controls, layout bounds, deterministic single-file build.')
+    print('PASS: instrument header, embedded dependency closure, patch graph, 29 native controls + 2 routing menus, layout bounds, deterministic single-file build.')
     print('SHA256 '+hashlib.sha256(data).hexdigest())
 if __name__=='__main__':check()

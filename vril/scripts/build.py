@@ -13,7 +13,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'src'))
 sys.path.insert(0,str(ROOT.parent/'theme'))
 from engine import code
-from parameters import P
+from parameters import P, ALGORITHMS
 
 import theme as T  # shared device theme
 
@@ -44,13 +44,16 @@ def patch():
     # a `panel` box cannot go below four pixels wide, which reads far heavier than Live's own separators.
     for n,p in enumerate(P):
         key=p['key'];kind=p['kind'];r=p['rect']
-        attr=dict(parameter_longname=p['label'] if not key.startswith('mod_') else p['label']+' Mod',
+        longname=p.get('longname',p['label']+' Mod' if key.startswith('mod_') else p['label'])
+        attr=dict(parameter_longname=longname,
             parameter_shortname=p['label'],parameter_type=2 if 'enum' in p else 0,
             parameter_mmin=p['lo'],parameter_mmax=p['hi'],parameter_initial=[p['default']],
             parameter_initial_enable=1,parameter_unitstyle=p['unit'],parameter_exponent=p.get('exp',1))
         if 'enum' in p:attr['parameter_enum']=p['enum']
+        if p.get('invisible'):attr['parameter_invisible']=1
         extra={}
         if kind=='live.dial':extra=dict(showname=1,shownumber=1,appearance=0)
+        if kind=='live.text':extra=dict(mode=1,text=p['label'],texton=p['label'])
         box(key,kind,[20+(n%8)*140,500+(n//8)*95,r[2],r[3]],varname=key,
             numinlets=1,numoutlets=3 if kind=='live.menu' else 2,parameter_enable=1,
             presentation=1,presentation_rect=r,saved_attribute_attributes={'valueof':attr},**extra)
@@ -58,7 +61,7 @@ def patch():
         wire(key,'pre_'+key);wire('pre_'+key,'control');params[key]=[attr['parameter_longname'],p['label'],0]
     for key,text,r in [('inlabel','Gain',[988,116,118,15]),('ratelabel','Hz',[861,29,24,15]),
                        ('glidelabel','Glide',[607,116,58,15]),('vcalabel','VCA',[675,116,58,15])]:label(key,text,r)
-    for key,text,r in [('randomize','Random',[222,133,71,18]),('panic','Panic',[300,133,71,18])]:
+    for key,text,r in [('randomize','Random',[214,133,54,18]),('panic','Panic',[330,133,54,18])]:
         box(key,'live.text',[1100,500,80,20],varname=key,presentation=1,presentation_rect=r,
             mode=1,text=text,texton=text,parameter_enable=0,numinlets=1,numoutlets=2)
         # Toggle, not momentary (mode 0): Live's theme only lights a toggle, so a momentary press
@@ -139,6 +142,6 @@ def assets():
 def main():
     dest=ROOT/'device';dest.mkdir(exist_ok=True)
     data=freeze(assets());(dest/'Vril.amxd').write_bytes(data)
-    print(f'Built device/Vril.amxd: {len(data):,} bytes; 9 algorithms; {len(P)} native parameters; all assets embedded.')
+    print(f'Built device/Vril.amxd: {len(data):,} bytes; {len(ALGORITHMS)} algorithms; {len(P)} native parameters; all assets embedded.')
 
 if __name__=='__main__':main()
