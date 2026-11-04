@@ -8,20 +8,20 @@
 // 1 = the reversed output itself (each pass re-reverses: R, F, R, F ...).
 // Scatter makes that choice per grain / per chunk instead of as a blend.
 // GenExpr functions must precede every declaration and statement.
+// Swell skew: level in dB is linear across the grain/chunk (about -43 dB at the quiet end at
+// |Swell| = 1), so the curve is continuous in Swell: 0 is exactly flat and small values are gentle.
+// + rises to the end (reverse-cymbal swell), - falls from the start (pluck).
+skew(x, s) {
+    amp = 1;
+    if (s > 0) amp = exp(-5 * s * (1 - x));
+    else if (s < 0) amp = exp(5 * s * x);
+    return amp;
+}
 envelope(x, f, s) {
     amp = 1;
     if (x < f) amp = sin(0.5 * pi * x / f);
     else if (x > 1 - f) amp = sin(0.5 * pi * (1 - x) / f);
-    if (s > 0) amp *= pow(x, 1 + s * 3);
-    else if (s < 0) amp *= pow(1 - x, 1 - s * 3);
-    return amp;
-}
-
-skew(x, s) {
-    amp = 1;
-    if (s > 0) amp = pow(x, 1 + s * 3);
-    else if (s < 0) amp = pow(1 - x, 1 - s * 3);
-    return amp;
+    return amp * skew(x, s);
 }
 
 Buffer mem;

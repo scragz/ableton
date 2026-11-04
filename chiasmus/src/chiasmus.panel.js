@@ -21,8 +21,8 @@ function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
 // Same curves as the engine (envelope() / skew() in chiasmus.genexpr).
 function skew(x, s) {
-    if (s > 0) return Math.pow(x, 1 + s * 3);
-    if (s < 0) return Math.pow(1 - x, 1 - s * 3);
+    if (s > 0) return Math.exp(-5 * s * (1 - x));
+    if (s < 0) return Math.exp(5 * s * x);
     return 1;
 }
 function envelope(x, f, s) {
