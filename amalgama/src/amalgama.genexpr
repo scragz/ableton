@@ -1,0 +1,1130 @@
+// Amalgama - mutual masking mixer. One gen~ does all the audio: two file playheads (RAM buffer~
+// reads, or sfplay~ inputs in Disk mode), the live-input band follower, the masking engine and the
+// band processing (Linkwitz-Riley tree or STFT), the mix and the soft clipper.
+//
+// Engine (every 5 ms control tick; mirrored line for line by src/amalgama-core.js `tick`):
+//   read descriptors at playhead + lookahead -> score (prominence / absolute, floor gate) ->
+//   spread (max-convolution) -> ownership with hysteresis -> allocate (open / closed) -> clamp ->
+//   smooth in dB (attack falling, release rising). Gains are interpolated per sample across the tick.
+// Apply, LR:  perfect binary LR4 crossover tree (16 or 32 bands); before each split a branch is
+//             passed through the allpasses of its sibling's splits, so the bands sum magnitude-flat.
+// Apply, FFT: 2048-point STFT, hop 512, sqrt-Hann analysis and synthesis (sum 2 at overlap 4, scaled
+//             out), L/R packed into one complex FFT per source, per-bin gain interpolated in dB from
+//             band gains on the ERB scale. Latency 2048 samples; RAM sources read ahead by that much
+//             so their output stays on the playhead; Disk sources and live input are delayed.
+// GenExpr discipline: History is read into locals first and written once; no functions touch Data;
+// loop variables avoid gen operator / constant names (e, pi, step, rate, ...).
+//
+// in 1-2 live L/R, in 3-4 sfplay~ A L/R, in 5-6 A position ms + roundoff, in 7-10 the same for B.
+// state buffer 656 separation (octaves), 657-658 effective rates, 659-660 attraction contention / slope EMAs.
+// state buffer ring 400..655: (live input dB, files-only output dB) per tick, write index at 397.
+// out 1-2 mix, out 3 contention, out 4 shareA, out 5 flipRate, out 6 liveShare.
+
+Buffer audioA;
+Buffer audioB;
+Buffer descA;
+Buffer descB;
+Buffer curves;
+Buffer stbuf;
+
+Data coef(32, 16);     // per engine edge: 0-4 LP b0 b1 b2 a1 a2, 5-9 HP, 10-14 AP
+Data zs(512, 6);       // biquad states [instance * 2 + n], per stream (AL AR BL BR LL LR)
+Data tv(64, 1);        // tree levels (two halves of 32)
+Data lband(32, 1);     // live L band values (participant follower needs L and R together)
+Data lenv(32, 1);      // live band power, LR follower
+Data lfft(32, 1);      // live band power, FFT follower
+Data eng(32, 28);      // per engine band, see column map below
+Data e32(32, 6);       // native 32-band rows (A, B), native LTAS (A, B), warp scratch (row, LTAS)
+Data att(32, 2);       // attraction: band powers of A and B (warped, active)
+Data gl(32, 9);        // per source s: 3s prev lin, 3s+1 target lin, 3s+2 now lin
+Data gdb(32, 1);       // band gains in dB for one STFT frame
+Data binmap(1025, 3);  // per bin: lower band, fraction, rectangular band (-1 none)
+Data fwin(2048, 1);
+Data frev(2048, 1);
+Data ftw(1024, 2);
+Data inr(2048, 6);
+Data ola(2048, 6);
+Data fre(2048, 1);
+Data fim(2048, 1);
+Data outs(6, 1);
+// eng columns: 0-2 E (A B L), 3-5 S, 6-8 S' (spread), 9-11 act, 12 owner, 13 challenger, 14 hold ms,
+// 15-17 smoothed gain dB, 18 live EMA, 19 EMA set, 20-21 LTAS (A B), 22-24 target dB, 25-27 biased S'
+
+// files
+Param p_readyA(0, min=0, max=1);
+Param p_readyB(0, min=0, max=1);
+Param p_streamA(0, min=0, max=1);
+Param p_streamB(0, min=0, max=1);
+Param p_chA(2, min=1, max=2);
+Param p_chB(2, min=1, max=2);
+Param p_srA(44100, min=1000, max=768000);
+Param p_srB(44100, min=1000, max=768000);
+Param p_framesA(0, min=0);
+Param p_framesB(0, min=0);
+Param p_dreadyA(0, min=0, max=1);
+Param p_dreadyB(0, min=0, max=1);
+Param p_nfA(0, min=0);
+Param p_nfB(0, min=0);
+Param p_hopA(20, min=1, max=1000);
+Param p_hopB(20, min=1, max=1000);
+// transport
+Param p_runA(0, min=0, max=1);
+Param p_runB(0, min=0, max=1);
+Param p_rateA(1, min=0.25, max=4);
+Param p_rateB(1, min=0.25, max=4);
+Param p_loopA(1, min=0, max=1);
+Param p_loopB(1, min=0, max=1);
+Param p_seeknA(0);
+Param p_seeknB(0);
+Param p_seekA(0, min=0);
+Param p_seekB(0, min=0);
+Param p_gainA(0, min=-70, max=6);
+Param p_gainB(0, min=-70, max=6);
+Param p_soloA(0, min=0, max=1);
+Param p_soloB(0, min=0, max=1);
+// engine
+Param p_mode(0, min=0, max=1);
+Param p_alloc(0, min=0, max=1);
+Param p_spread(1, min=0, max=1);
+Param p_hyst(1, min=0, max=1);
+Param p_look(1, min=0, max=1);
+Param p_depth(0.6, min=0, max=1);
+Param p_maxCut(24, min=0, max=48);
+Param p_maxBoost(3, min=0, max=6);
+Param p_threshold(0, min=-12, max=24);
+Param p_beta(0.5, min=0.05, max=4);
+Param p_floor(-70, min=-90, max=-30);
+Param p_sigma(9, min=3, max=24);
+Param p_hystDb(3, min=0, max=12);
+Param p_holdMs(60, min=0, max=500);
+Param p_lookMs(40, min=0, max=200);
+Param p_attack(10, min=1, max=100);
+Param p_release(300, min=20, max=3000);
+Param p_nb(32, min=16, max=32);
+// live
+Param p_live(0, min=0, max=1);
+Param p_liveRole(0, min=0, max=1);
+Param p_liveDepth(0.5, min=0, max=1);
+Param p_liveMemory(10, min=1, max=60);
+Param p_liveDry(0, min=-70, max=0);
+// system
+Param p_xover(0, min=0, max=1);
+Param p_audition(-1, min=-1, max=31);
+// attraction: contention drives a temporary detune between the decks
+Param p_attraction(0, min=-1, max=1);
+Param p_attRange(0.0833333333, min=0, max=1);  // octaves of separation at most
+Param p_attTime(2, min=0.05, max=30);          // seconds
+
+History inited(0);
+History lastSr(0);
+History lastNb(0);
+History lastX(-1);
+History tickc(0);
+History tickn(0);
+History posA(0);
+History posB(0);
+History lastSeekA(0);
+History lastSeekB(0);
+History envA(0);
+History envB(0);
+History envL(0);
+History widx(0);
+History flipEma(0);
+History oCont(0);
+History oShare(0);
+History oFlip(0);
+History oLive(0);
+History inAcc(0);
+History outAcc(0);
+History ringI(0);
+History sep(0);        // separation in octaves: A at +sep/2, B at -sep/2
+History cEma(0);
+History gEma(0);
+
+sr = samplerate;
+NEG = -1000000000;
+nb = p_nb > 24 ? 32 : 16;
+depthv = nb > 24 ? 5 : 4;
+fftOn = p_xover > 0.5;
+NF = 2048;
+HOPF = 512;
+tickLen = floor(sr * 0.005 + 0.5);
+tickMs = tickLen * 1000 / sr;
+z0 = 21.4 * log10(1 + 0.00437 * 40);
+z1 = 21.4 * log10(1 + 0.00437 * 16000);
+dz32 = (z1 - z0) / 32;
+
+// ------------------------------------------------------------------ setup (sr / band count / xover)
+ini = inited;
+if (ini < 0.5 || sr != lastSr || nb != lastNb) {
+    // crossover coefficients at the engine edges (RBJ, Q = 1/sqrt 2; LR4 = Butterworth squared, and
+    // LP^2 + HP^2 is exactly the matching 2nd-order allpass under the same bilinear map)
+    for (ei = 1; ei < nb; ei += 1) {
+        fe = (pow(10, (z0 + (z1 - z0) * ei / nb) / 21.4) - 1) / 0.00437;
+        w0 = twopi * min(fe, sr * 0.45) / sr;
+        cw = cos(w0);
+        alpha = sin(w0) / (2 * 0.7071067811865476);
+        a0 = 1 + alpha;
+        poke(coef, (1 - cw) * 0.5 / a0, ei, 0);
+        poke(coef, (1 - cw) / a0, ei, 1);
+        poke(coef, (1 - cw) * 0.5 / a0, ei, 2);
+        poke(coef, -2 * cw / a0, ei, 3);
+        poke(coef, (1 - alpha) / a0, ei, 4);
+        poke(coef, (1 + cw) * 0.5 / a0, ei, 5);
+        poke(coef, -(1 + cw) / a0, ei, 6);
+        poke(coef, (1 + cw) * 0.5 / a0, ei, 7);
+        poke(coef, -2 * cw / a0, ei, 8);
+        poke(coef, (1 - alpha) / a0, ei, 9);
+        poke(coef, (1 - alpha) / a0, ei, 10);
+        poke(coef, -2 * cw / a0, ei, 11);
+        poke(coef, 1, ei, 12);
+        poke(coef, -2 * cw / a0, ei, 13);
+        poke(coef, (1 - alpha) / a0, ei, 14);
+    }
+    for (ii = 0; ii < 512; ii += 1) {
+        for (ci = 0; ci < 6; ci += 1) {
+            poke(zs, 0, ii, ci);
+        }
+    }
+    // STFT tables
+    for (ni = 0; ni < NF; ni += 1) {
+        poke(fwin, sqrt(max(0, 0.5 - 0.5 * cos(twopi * ni / NF))), ni, 0);
+        rv = 0;
+        xv = ni;
+        for (bi = 0; bi < 11; bi += 1) {
+            rv = rv * 2 + (xv % 2);
+            xv = floor(xv / 2);
+        }
+        poke(frev, rv, ni, 0);
+        for (ci = 0; ci < 6; ci += 1) {
+            poke(inr, 0, ni, ci);
+            poke(ola, 0, ni, ci);
+        }
+    }
+    for (ki = 0; ki < 1024; ki += 1) {
+        poke(ftw, cos(twopi * ki / NF), ki, 0);
+        poke(ftw, sin(twopi * ki / NF), ki, 1);
+    }
+    // bins -> bands (ERB interpolation between band centres; rectangular band for the follower)
+    dz = (z1 - z0) / nb;
+    for (ki = 0; ki <= 1024; ki += 1) {
+        fk = ki * sr / NF;
+        zk = 21.4 * log10(1 + 0.00437 * fk);
+        uu = (zk - z0) / dz - 0.5;
+        lo = clamp(floor(uu), 0, nb - 2);
+        poke(binmap, lo, ki, 0);
+        poke(binmap, clamp(uu - lo, 0, 1), ki, 1);
+        rb = floor((zk - z0) / dz);
+        poke(binmap, (ki >= 1 && rb >= 0 && rb < nb) ? rb : -1, ki, 2);
+    }
+    for (bi = 0; bi < 32; bi += 1) {
+        poke(lenv, 0, bi, 0);
+        poke(lfft, 0, bi, 0);
+        for (ci = 0; ci < 28; ci += 1) {
+            poke(eng, 0, bi, ci);
+        }
+        poke(eng, -1, bi, 12);
+        poke(eng, -1, bi, 13);
+        for (ci = 0; ci < 9; ci += 1) {
+            poke(gl, 1, bi, ci);
+        }
+    }
+    ini = 1;
+}
+inited = ini;
+lastSr = sr;
+lastNb = nb;
+// switching xover clears the other path's state, so nothing stale plays back
+lx = lastX;
+if (lx != p_xover) {
+    for (ii = 0; ii < 512; ii += 1) {
+        for (ci = 0; ci < 6; ci += 1) {
+            poke(zs, 0, ii, ci);
+        }
+    }
+    for (ni = 0; ni < NF; ni += 1) {
+        for (ci = 0; ci < 6; ci += 1) {
+            poke(inr, 0, ni, ci);
+            poke(ola, 0, ni, ci);
+        }
+    }
+}
+lastX = p_xover;
+
+// ------------------------------------------------------------------ playheads
+frA = dim(audioA);
+frB = dim(audioB);
+diskA = p_streamA > 0.5;
+diskB = p_streamB > 0.5;
+lenA = diskA ? p_framesA : frA;
+lenB = diskB ? p_framesB : frB;
+okA = p_readyA > 0.5 && lenA > 4;
+okB = p_readyB > 0.5 && lenB > 4;
+// effective rates: the base rates detuned apart by the attraction separation (updated every tick,
+// integrated into the positions below, so a change of rate nudges position instead of seeking)
+spv = sep;
+rEffA = p_rateA * pow(2, spv * 0.5);
+rEffB = p_rateB * pow(2, -spv * 0.5);
+incA = rEffA * p_srA / sr;
+incB = rEffB * p_srB / sr;
+loopA = p_loopA > 0.5;
+loopB = p_loopB > 0.5;
+pa = posA;
+pb = posB;
+if (p_seeknA != lastSeekA) pa = p_seekA;
+if (p_seeknB != lastSeekB) pb = p_seekB;
+lastSeekA = p_seeknA;
+lastSeekB = p_seeknB;
+lat = fftOn ? NF : 0;
+// RAM: integrate the rate. Disk: sfplay~ reports where it is (ms), we only convert.
+runA = 0;
+inA = 0;
+if (okA) {
+    if (diskA) {
+        inA = (in5 + in6) * 0.001 * p_srA;
+        pa = inA - lat * incA;
+        runA = p_runA > 0.5;
+    } else {
+        if (p_runA > 0.5 && (loopA || pa < lenA)) {
+            runA = 1;
+            pa = pa + incA;
+            if (pa >= lenA) {
+                if (loopA) pa = pa - lenA * floor(pa / lenA);
+                else pa = lenA;
+            }
+        }
+        inA = pa + lat * incA;
+    }
+}
+runB = 0;
+inB = 0;
+if (okB) {
+    if (diskB) {
+        inB = (in9 + in10) * 0.001 * p_srB;
+        pb = inB - lat * incB;
+        runB = p_runB > 0.5;
+    } else {
+        if (p_runB > 0.5 && (loopB || pb < lenB)) {
+            runB = 1;
+            pb = pb + incB;
+            if (pb >= lenB) {
+                if (loopB) pb = pb - lenB * floor(pb / lenB);
+                else pb = lenB;
+            }
+        }
+        inB = pb + lat * incB;
+    }
+}
+posA = pa;
+posB = pb;
+// 5 ms declick on start / stop / unload
+eA = envA + ((runA ? 1 : 0) - envA) * 0.005;
+eB = envB + ((runB ? 1 : 0) - envB) * 0.005;
+liveOn = p_live > 0.5;
+part = p_liveRole > 0.5;
+eL = envL + ((liveOn ? 1 : 0) - envL) * 0.005;
+envA = eA;
+envB = eB;
+envL = eL;
+
+// source audio at the processing input (RAM sources read ahead by the latency)
+aL = 0;
+aR = 0;
+if (okA && eA > 0.00001) {
+    if (diskA) {
+        aL = in3;
+        aR = p_chA > 1.5 ? in4 : in3;
+    } else {
+        rp = inA;
+        if (rp >= lenA) rp = loopA ? rp - lenA * floor(rp / lenA) : -1;
+        if (rp >= 0) {
+            aL = sample(audioA, rp, 0, index="samples", interp="cubic", boundmode="clamp");
+            aR = aL;
+            if (channels(audioA) > 1.5) aR = sample(audioA, rp, 1, index="samples", interp="cubic", boundmode="clamp");
+        }
+    }
+    aL = aL * eA;
+    aR = aR * eA;
+}
+bL = 0;
+bR = 0;
+if (okB && eB > 0.00001) {
+    if (diskB) {
+        bL = in7;
+        bR = p_chB > 1.5 ? in8 : in7;
+    } else {
+        // B reads use their own names: gen~ in Live gave B the values of A's identically-written reads
+        rpB = inB;
+        if (rpB >= lenB) rpB = loopB ? rpB - lenB * floor(rpB / lenB) : -1;
+        if (rpB >= 0) {
+            bL = sample(audioB, rpB, 0, index="samples", interp="cubic", boundmode="clamp");
+            bR = bL;
+            if (channels(audioB) > 1.5) bR = sample(audioB, rpB, 1, index="samples", interp="cubic", boundmode="clamp");
+        }
+    }
+    bL = bL * eB;
+    bR = bR * eB;
+}
+lL = in1;
+lR = in2;
+
+// ------------------------------------------------------------------ engine tick (every 5 ms)
+tc = tickc;
+iacc = inAcc;
+oacc = outAcc;
+if (tc == 0) {
+    // descriptor read positions in file seconds: heard position (+ half a frame of STFT delay) + lookahead
+    lookA = p_look > 0.5 ? p_lookMs * 0.001 * sr * incA : 0;
+    lookB = p_look > 0.5 ? p_lookMs * 0.001 * sr * incB : 0;
+    dA = (fftOn ? inA - NF * 0.5 * incA : pa) + lookA;
+    dB = (fftOn ? inB - NF * 0.5 * incB : pb) + lookB;
+    nfA = p_nfA;
+    nfB = p_nfB;
+    avA = okA && runA && p_dreadyA > 0.5 && nfA >= 2 && dim(descA) >= (nfA + 1) * 32;
+    avB = okB && runB && p_dreadyB > 0.5 && nfB >= 2 && dim(descB) >= (nfB + 1) * 32;
+    // native 32-band rows (linear in dB between frames; frame k centred at k * hop) and LTAS
+    if (avA) {
+        fi = (dA / p_srA) * 1000 / p_hopA;
+        if (loopA) fi = fi - nfA * floor(fi / nfA);
+        else fi = clamp(fi, 0, nfA - 1);
+        lo = floor(fi);
+        fr = fi - lo;
+        hi = lo + 1;
+        if (hi >= nfA) hi = loopA ? 0 : nfA - 1;
+        if (lo >= nfA) lo = nfA - 1;
+        for (bi = 0; bi < 32; bi += 1) {
+            va = peek(descA, (lo + 1) * 32 + bi, 0);
+            vc = peek(descA, (hi + 1) * 32 + bi, 0);
+            poke(e32, va + (vc - va) * fr, bi, 0);
+            poke(e32, peek(descA, bi, 0), bi, 2);
+        }
+    }
+    if (avB) {
+        // own names for every B read (see audioB above)
+        fiB = (dB / p_srB) * 1000 / p_hopB;
+        if (loopB) fiB = fiB - nfB * floor(fiB / nfB);
+        else fiB = clamp(fiB, 0, nfB - 1);
+        loB = floor(fiB);
+        fB2 = fiB - loB;
+        hiB = loB + 1;
+        if (hiB >= nfB) hiB = loopB ? 0 : nfB - 1;
+        if (loB >= nfB) loB = nfB - 1;
+        for (bj = 0; bj < 32; bj += 1) {
+            vaB = peek(descB, (loB + 1) * 32 + bj, 0);
+            vcB = peek(descB, (hiB + 1) * 32 + bj, 0);
+            poke(e32, vaB + (vcB - vaB) * fB2, bj, 1);
+            poke(e32, peek(descB, bj, 0), bj, 3);
+        }
+    }
+    // varispeed transposes: band b sounds the native energy in [edge_b / r, edge_b+1 / r]. Integrate a
+    // piecewise-constant power density over that range on the ERB scale (mirrors Core.warpRow), then
+    // merge to the engine resolution
+    for (si = 0; si < 2; si += 1) {
+        avs = si == 0 ? avA : avB;
+        if (avs) {
+            rw = si == 0 ? rEffA : rEffB;
+            if (abs(rw - 1) < 0.000000001) {
+                for (bi = 0; bi < 32; bi += 1) {
+                    poke(e32, peek(e32, bi, si), bi, 4);
+                    poke(e32, peek(e32, bi, 2 + si), bi, 5);
+                }
+            } else {
+                for (bi = 0; bi < 32; bi += 1) {
+                    // native ERB edges computed inline (a Data table filled by a brace-less loop read back as zeros in Live)
+                    fa = (pow(10, (z0 + dz32 * bi) / 21.4) - 1) / 0.00437;
+                    fb = (pow(10, (z0 + dz32 * (bi + 1)) / 21.4) - 1) / 0.00437;
+                    ua = (21.4 * log10(1 + 0.00437 * fa / rw) - z0) / dz32;
+                    ub = (21.4 * log10(1 + 0.00437 * fb / rw) - z0) / dz32;
+                    k0 = max(0, floor(ua));
+                    k1 = min(31, floor(ub));
+                    wp = 0;
+                    wl = 0;
+                    for (ki = k0; ki <= k1; ki += 1) {
+                        ovl = min(ub, ki + 1) - max(ua, ki);
+                        if (ovl > 0) {
+                            wp += pow(10, peek(e32, ki, si) / 10) * ovl;
+                            wl += pow(10, peek(e32, ki, 2 + si) / 10) * ovl;
+                        }
+                    }
+                    poke(e32, wp > 0 ? max(-120, 10 * log10(wp)) : -120, bi, 4);
+                    poke(e32, wl > 0 ? max(-120, 10 * log10(wl)) : -120, bi, 5);
+                }
+            }
+            for (bi = 0; bi < nb; bi += 1) {
+                if (nb > 24) {
+                    poke(eng, peek(e32, bi, 4), bi, si);
+                    poke(eng, peek(e32, bi, 5), bi, 20 + si);
+                } else {
+                    poke(eng, 10 * log10(pow(10, peek(e32, 2 * bi, 4) / 10) + pow(10, peek(e32, 2 * bi + 1, 4) / 10)), bi, si);
+                    poke(eng, 10 * log10(pow(10, peek(e32, 2 * bi, 5) / 10) + pow(10, peek(e32, 2 * bi + 1, 5) / 10)), bi, 20 + si);
+                }
+            }
+        } else {
+            for (bi = 0; bi < 32; bi += 1) {
+                poke(eng, -200, bi, si);
+            }
+        }
+    }
+    // live: follower band power (already at engine resolution)
+    for (bi = 0; bi < nb; bi += 1) {
+        lp = fftOn ? peek(lfft, bi, 0) : peek(lenv, bi, 0);
+        poke(eng, liveOn ? 10 * log10(lp + 0.00000000000001) : -200, bi, 2);
+    }
+
+    // 1-2. activity and score
+    sc = 32 / nb;
+    emaK = 1 - exp(-tickMs / (max(1, p_liveMemory) * 1000));
+    for (bi = 0; bi < nb; bi += 1) {
+        for (si = 0; si < 3; si += 1) {
+            ev = peek(eng, bi, si);
+            onv = si == 0 ? avA : (si == 1 ? avB : liveOn);
+            av = (onv && ev >= p_floor) ? 1 : 0;
+            poke(eng, av, bi, 9 + si);
+            sv = ev;
+            if (si < 2) {
+                if (p_mode < 0.5) sv = clamp(ev - peek(eng, bi, 20 + si), -24, 24);
+            } else {
+                em = peek(eng, bi, 18);
+                if (av && peek(eng, bi, 19) < 0.5) {
+                    em = ev;
+                    poke(eng, 1, bi, 19);
+                }
+                if (p_mode < 0.5) sv = clamp(ev - em, -24, 24);
+                if (av) em = em + (ev - em) * emaK;
+                poke(eng, em, bi, 18);
+            }
+            poke(eng, sv, bi, 3 + si);
+        }
+    }
+    // 3. spread
+    for (si = 0; si < 3; si += 1) {
+        for (bi = 0; bi < nb; bi += 1) {
+            mv = NEG;
+            if (peek(eng, bi, 9 + si) > 0.5) {
+                mv = peek(eng, bi, 3 + si);
+                if (p_spread > 0.5) {
+                    for (ki = 0; ki < nb; ki += 1) {
+                        if (ki != bi && peek(eng, ki, 9 + si) > 0.5) {
+                            sl = (ki < bi ? 0.6 : 1) * p_sigma * sc;
+                            vv = peek(eng, ki, 3 + si) - sl * abs(bi - ki);
+                            if (vv > mv) mv = vv;
+                        }
+                    }
+                }
+            }
+            poke(eng, mv, bi, 6 + si);
+        }
+    }
+    // 4. ownership with hysteresis
+    H = p_hyst > 0.5 ? p_hystDb : 0;
+    holdMs = p_hyst > 0.5 ? p_holdMs : 0;
+    flips = 0;
+    for (bi = 0; bi < nb; bi += 1) {
+        ow = peek(eng, bi, 12);
+        ch2 = peek(eng, bi, 13);
+        hd = peek(eng, bi, 14);
+        if (ow >= 0) {
+            if (peek(eng, bi, 9 + ow) < 0.5) {
+                ow = -1;
+                flips += 1;
+                ch2 = -1;
+                hd = 0;
+            }
+        }
+        best = -1;
+        bv = NEG;
+        for (si = 0; si < 3; si += 1) {
+            if (peek(eng, bi, 9 + si) > 0.5) {
+                vv = peek(eng, bi, 6 + si) + (ow == si ? H * 0.5 : 0);
+                if (vv > bv) {
+                    bv = vv;
+                    best = si;
+                }
+            }
+        }
+        if (best < 0) {
+            ch2 = -1;
+            hd = 0;
+        } else if (ow < 0) {
+            ow = best;
+            flips += 1;
+            ch2 = -1;
+            hd = 0;
+        } else if (best == ow) {
+            ch2 = -1;
+            hd = 0;
+        } else {
+            if (ch2 != best) {
+                ch2 = best;
+                hd = 0;
+            }
+            hd = hd + tickMs;
+            if (hd >= holdMs) {
+                ow = best;
+                flips += 1;
+                ch2 = -1;
+                hd = 0;
+            }
+        }
+        poke(eng, ow, bi, 12);
+        poke(eng, ch2, bi, 13);
+        poke(eng, hd, bi, 14);
+        for (si = 0; si < 3; si += 1) {
+            poke(eng, peek(eng, bi, 9 + si) > 0.5 ? peek(eng, bi, 6 + si) + (ow == si ? H * 0.5 : 0) : NEG, bi, 25 + si);
+        }
+    }
+    // 5. allocate, 6. clamp, smooth
+    dep = p_depth;
+    ld = p_liveDepth;
+    thr = p_threshold;
+    kAtt = exp(-tickMs / max(0.1, p_attack));
+    kRel = exp(-tickMs / max(0.1, p_release));
+    for (bi = 0; bi < nb; bi += 1) {
+        // declared before the branches: GenExpr variables are block-scoped
+        cAB = 0;
+        cBA = 0;
+        cLf = 0;
+        cfL = 0;
+        if (nb > 24) {
+            cAB = peek(curves, bi, 0);
+            cBA = peek(curves, 32 + bi, 0);
+            cLf = peek(curves, 64 + bi, 0);
+            cfL = peek(curves, 96 + bi, 0);
+        } else {
+            cAB = 0.5 * (peek(curves, 2 * bi, 0) + peek(curves, 2 * bi + 1, 0));
+            cBA = 0.5 * (peek(curves, 32 + 2 * bi, 0) + peek(curves, 33 + 2 * bi, 0));
+            cLf = 0.5 * (peek(curves, 64 + 2 * bi, 0) + peek(curves, 65 + 2 * bi, 0));
+            cfL = 0.5 * (peek(curves, 96 + 2 * bi, 0) + peek(curves, 97 + 2 * bi, 0));
+        }
+        actA = peek(eng, bi, 9) > 0.5;
+        actB = peek(eng, bi, 10) > 0.5;
+        actL = liveOn && peek(eng, bi, 11) > 0.5;
+        sbA = peek(eng, bi, 25);
+        sbB = peek(eng, bi, 26);
+        sbL = peek(eng, bi, 27);
+        tA = 0;
+        tB = 0;
+        tL = 0;
+        if (p_alloc < 0.5) {
+            xA = actA ? max(0, sbA - thr) : 0;
+            xB = actB ? max(0, sbB - thr) : 0;
+            xL = actL ? max(0, sbL - thr) : 0;
+            tA = -(dep * cBA * xB + ld * cLf * xL);
+            tB = -(dep * cAB * xA + ld * cLf * xL);
+            tL = -(ld * cfL * (xA + xB));
+        } else {
+            bb = p_beta * 0.5 * (cAB + cBA);
+            kap = cAB - cBA;
+            kapL = cLf - cfL;
+            zA = bb * sbA + kap;
+            zB = bb * sbB - kap;
+            zL = bb * sbL + kapL;
+            gA2 = 0;
+            gB2 = 0;
+            if (actA && actB) {
+                mx = max(zA, zB);
+                xa = exp(zA - mx);
+                xb = exp(zB - mx);
+                den = xa + xb;
+                gA2 = dep * 10 * log10(max(0.000000000001, 2 * xa / den));
+                gB2 = dep * 10 * log10(max(0.000000000001, 2 * xb / den));
+            }
+            tA = gA2;
+            tB = gB2;
+            if (actL) {
+                nn = 1;
+                mx = zL;
+                if (actA) {
+                    nn += 1;
+                    if (zA > mx) mx = zA;
+                }
+                if (actB) {
+                    nn += 1;
+                    if (zB > mx) mx = zB;
+                }
+                if (nn >= 2) {
+                    xa = actA ? exp(zA - mx) : 0;
+                    xb = actB ? exp(zB - mx) : 0;
+                    xl = exp(zL - mx);
+                    den = xa + xb + xl;
+                    gA3 = actA ? dep * 10 * log10(max(0.000000000001, nn * xa / den)) : 0;
+                    gB3 = actB ? dep * 10 * log10(max(0.000000000001, nn * xb / den)) : 0;
+                    gL3 = dep * 10 * log10(max(0.000000000001, nn * xl / den));
+                    tA = gA2 + (gA3 - gA2) * ld;
+                    tB = gB2 + (gB3 - gB2) * ld;
+                    tL = gL3 * ld;
+                }
+            }
+        }
+        if (!avA) tA = 0;
+        if (!avB) tB = 0;
+        if (!(liveOn && part)) tL = 0;
+        tA = clamp(tA, -p_maxCut, p_maxBoost);
+        tB = clamp(tB, -p_maxCut, p_maxBoost);
+        tL = clamp(tL, -p_maxCut, p_maxBoost);
+        poke(eng, tA, bi, 22);
+        poke(eng, tB, bi, 23);
+        poke(eng, tL, bi, 24);
+        for (si = 0; si < 3; si += 1) {
+            gv = peek(eng, bi, 15 + si);
+            tv2 = peek(eng, bi, 22 + si);
+            gv = tv2 + (gv - tv2) * (tv2 < gv ? kAtt : kRel);
+            poke(eng, gv, bi, 15 + si);
+            // per-sample interpolation runs from the previous target to this one, linear in gain
+            poke(gl, peek(gl, bi, 3 * si + 1), bi, 3 * si);
+            poke(gl, dbtoa(gv), bi, 3 * si + 1);
+        }
+    }
+    // outputs
+    cn = 0;
+    cd = 0;
+    tot = 0;
+    ownA = 0;
+    ownL = 0;
+    for (bi = 0; bi < nb; bi += 1) {
+        pA = peek(eng, bi, 9) > 0.5 ? pow(10, peek(eng, bi, 0) / 10) : 0;
+        pB = peek(eng, bi, 10) > 0.5 ? pow(10, peek(eng, bi, 1) / 10) : 0;
+        pL = (liveOn && peek(eng, bi, 11) > 0.5) ? pow(10, peek(eng, bi, 2) / 10) : 0;
+        if (peek(eng, bi, 9) > 0.5 && peek(eng, bi, 10) > 0.5) {
+            ww = pA + pB;
+            cn += ww * (1 - min(1, abs(peek(eng, bi, 6) - peek(eng, bi, 7)) / 24));
+            cd += ww;
+        }
+        ww = pA + pB + pL;
+        tot += ww;
+        ob = peek(eng, bi, 12);
+        if (ob == 0) ownA += ww;
+        if (ob == 2) ownL += 1;
+    }
+    fe2 = flipEma;
+    inst = flips / (tickMs * 0.001) / 32;
+    fe2 = fe2 + (inst - fe2) * (1 - exp(-tickMs / 500));
+    flipEma = fe2;
+    cnow = cd > 0 ? cn / cd : 0;
+    oCont = cnow;
+    oShare = tot > 0 ? ownA / tot : 0;
+    oFlip = min(1, fe2);
+    oLive = liveOn ? ownL / nb : 0;
+
+    // attraction (mirrors Core.attract): contention -> separation -> rates -> spectral shift. The
+    // direction is the slope of A/B overlap against relative shift (A up / down half a band).
+    sAo = 0;
+    sBo = 0;
+    gr = 0;
+    for (bi = 0; bi < nb; bi += 1) {
+        pAo = peek(eng, bi, 9) > 0.5 ? pow(10, peek(eng, bi, 0) / 10) : 0;
+        pBo = peek(eng, bi, 10) > 0.5 ? pow(10, peek(eng, bi, 1) / 10) : 0;
+        poke(att, pAo, bi, 0);
+        poke(att, pBo, bi, 1);
+        sAo += pAo;
+        sBo += pBo;
+    }
+    if (sAo > 0 && sBo > 0) {
+        nrm = sqrt(sAo * sBo);
+        oP = 0;
+        oM = 0;
+        for (bi = 0; bi < nb; bi += 1) {
+            pb2 = peek(att, bi, 1);
+            if (pb2 > 0) {
+                uu = bi - 0.5;
+                if (uu >= 0 && uu <= nb - 1) {
+                    l0 = floor(uu);
+                    h0 = min(nb - 1, l0 + 1);
+                    a0v = peek(att, l0, 0) + (peek(att, h0, 0) - peek(att, l0, 0)) * (uu - l0);
+                    if (a0v > 0) oP += sqrt(a0v * pb2);
+                }
+                uu = bi + 0.5;
+                if (uu >= 0 && uu <= nb - 1) {
+                    l0 = floor(uu);
+                    h0 = min(nb - 1, l0 + 1);
+                    a0v = peek(att, l0, 0) + (peek(att, h0, 0) - peek(att, l0, 0)) * (uu - l0);
+                    if (a0v > 0) oM += sqrt(a0v * pb2);
+                }
+            }
+        }
+        gr = oP / nrm - oM / nrm;
+    }
+    ge = gEma + (gr - gEma) * (1 - exp(-tickMs / 100));
+    ce = cEma + (cnow - cEma) * (1 - exp(-tickMs / 150));
+    aat = p_attraction;
+    RR = max(0, p_attRange);
+    TT = max(0.05, p_attTime);
+    vat = 0;
+    kat = 1;
+    if (avA && avB && abs(aat) > 0.000001 && RR > 0) {
+        sdir = ge / (abs(ge) + 0.02);
+        if (aat > 0) {
+            vat = -sdir * aat * ce;
+            kat = 1;
+        } else {
+            vat = sdir * (-aat) * (1 - ce);
+            kat = 0.2;
+        }
+    }
+    snew = clamp(spv + tickMs * 0.001 * ((RR / TT) * vat - spv * kat / TT), -RR, RR);
+    sep = snew;
+    gEma = ge;
+    cEma = ce;
+
+    // state for the UI (read at ~30 fps) and the forecast
+    for (bi = 0; bi < 32; bi += 1) {
+        inb = bi < nb;
+        for (si = 0; si < 3; si += 1) {
+            poke(stbuf, inb ? (peek(eng, bi, 9 + si) > 0.5 ? peek(eng, bi, 6 + si) : -999) : -999, si * 32 + bi, 0);
+            poke(stbuf, inb ? peek(eng, bi, 15 + si) : 0, 96 + si * 32 + bi, 0);
+            poke(stbuf, inb ? peek(eng, bi, si) : -200, 224 + si * 32 + bi, 0);
+        }
+        poke(stbuf, inb ? peek(eng, bi, 12) : -1, 192 + bi, 0);
+        poke(stbuf, inb ? peek(eng, bi, 13) : -1, 320 + bi, 0);
+        poke(stbuf, inb ? peek(eng, bi, 14) : 0, 352 + bi, 0);
+    }
+    tn = tickn + 1;
+    if (tn >= 1000000) tn = 0;
+    tickn = tn;
+    ri = ringI;
+    poke(stbuf, 10 * log10(iacc / tickLen + 0.00000000000001), 400 + 2 * ri, 0);
+    poke(stbuf, 10 * log10(oacc / tickLen + 0.00000000000001), 401 + 2 * ri, 0);
+    ri = ri + 1;
+    if (ri >= 128) ri = 0;
+    ringI = ri;
+    iacc = 0;
+    oacc = 0;
+    poke(stbuf, oCont, 384, 0);
+    poke(stbuf, oShare, 385, 0);
+    poke(stbuf, oFlip, 386, 0);
+    poke(stbuf, oLive, 387, 0);
+    poke(stbuf, pa / p_srA, 388, 0);
+    poke(stbuf, pb / p_srB, 389, 0);
+    poke(stbuf, runA, 390, 0);
+    poke(stbuf, runB, 391, 0);
+    poke(stbuf, tn, 392, 0);
+    poke(stbuf, nb, 393, 0);
+    poke(stbuf, avA, 394, 0);
+    poke(stbuf, avB, 395, 0);
+    poke(stbuf, liveOn, 396, 0);
+    poke(stbuf, ri, 397, 0);
+    poke(stbuf, tickMs, 398, 0);
+    poke(stbuf, lat, 399, 0);
+    poke(stbuf, snew, 656, 0);
+    poke(stbuf, p_rateA * pow(2, snew * 0.5), 657, 0);
+    poke(stbuf, p_rateB * pow(2, -snew * 0.5), 658, 0);
+    poke(stbuf, ce, 659, 0);
+    poke(stbuf, ge, 660, 0);
+}
+tc = tc + 1;
+if (tc >= tickLen) tc = 0;
+tickc = tc;
+frac = tc == 0 ? 1 : tc / tickLen;
+
+// ------------------------------------------------------------------ per-sample band gains
+aud = floor(p_audition + 0.5);
+for (bi = 0; bi < nb; bi += 1) {
+    mk = (aud < 0 || aud == bi) ? 1 : 0;
+    for (si = 0; si < 3; si += 1) {
+        g0 = peek(gl, bi, 3 * si);
+        poke(gl, (g0 + (peek(gl, bi, 3 * si + 1) - g0) * frac) * mk, bi, 3 * si + 2);
+    }
+}
+
+// ------------------------------------------------------------------ apply
+yAL = 0;
+yAR = 0;
+yBL = 0;
+yBR = 0;
+yLL = 0;
+yLR = 0;
+kEnv = 1 - exp(-1 / (0.02 * sr));
+if (!fftOn) {
+    // LR tree per stream: 0 AL, 1 AR, 2 BL, 3 BR, 4 live L (or the mono sum in Masker role), 5 live R
+    for (ch = 0; ch < 6; ch += 1) {
+        sidx = floor(ch / 2);
+        actv = 0;
+        if (sidx == 0) actv = okA && eA > 0.00001;
+        if (sidx == 1) actv = okB && eB > 0.00001;
+        if (sidx == 2) actv = liveOn && (part || ch == 4);
+        if (actv) {
+            xin = aL;
+            if (ch == 1) xin = aR;
+            if (ch == 2) xin = bL;
+            if (ch == 3) xin = bR;
+            if (ch == 4) xin = part ? lL : 0.5 * (lL + lR);
+            if (ch == 5) xin = lR;
+            synth = sidx < 2 || part;
+            poke(tv, xin, 0, 0);
+            base = 0;
+            nbase = 32;
+            ki = 0;
+            nn = 1;
+            ww = nb;
+            for (lv = 0; lv < depthv; lv += 1) {
+                for (mi = 0; mi < nn; mi += 1) {
+                    vx = peek(tv, base + mi, 0);
+                    if (lv > 0) {
+                        sib = mi + 1 - 2 * (mi % 2);
+                        if (synth) {
+                            for (ei = sib * ww + 1; ei < sib * ww + ww; ei += 1) {
+                                i2 = ki * 2;
+                                yv = peek(coef, ei, 10) * vx + peek(zs, i2, ch);
+                                poke(zs, peek(coef, ei, 11) * vx - peek(coef, ei, 13) * yv + peek(zs, i2 + 1, ch), i2, ch);
+                                poke(zs, peek(coef, ei, 12) * vx - peek(coef, ei, 14) * yv, i2 + 1, ch);
+                                vx = yv;
+                                ki += 1;
+                            }
+                        } else ki += ww - 1;
+                    }
+                    ei = mi * ww + ww / 2;
+                    c0 = peek(coef, ei, 0);
+                    c1 = peek(coef, ei, 1);
+                    c2 = peek(coef, ei, 2);
+                    c3 = peek(coef, ei, 3);
+                    c4 = peek(coef, ei, 4);
+                    i2 = ki * 2;
+                    yv = c0 * vx + peek(zs, i2, ch);
+                    poke(zs, c1 * vx - c3 * yv + peek(zs, i2 + 1, ch), i2, ch);
+                    poke(zs, c2 * vx - c4 * yv, i2 + 1, ch);
+                    i2 = i2 + 2;
+                    lo2 = c0 * yv + peek(zs, i2, ch);
+                    poke(zs, c1 * yv - c3 * lo2 + peek(zs, i2 + 1, ch), i2, ch);
+                    poke(zs, c2 * yv - c4 * lo2, i2 + 1, ch);
+                    c0 = peek(coef, ei, 5);
+                    c1 = peek(coef, ei, 6);
+                    c2 = peek(coef, ei, 7);
+                    c3 = peek(coef, ei, 8);
+                    c4 = peek(coef, ei, 9);
+                    i2 = i2 + 2;
+                    yv = c0 * vx + peek(zs, i2, ch);
+                    poke(zs, c1 * vx - c3 * yv + peek(zs, i2 + 1, ch), i2, ch);
+                    poke(zs, c2 * vx - c4 * yv, i2 + 1, ch);
+                    i2 = i2 + 2;
+                    hi2 = c0 * yv + peek(zs, i2, ch);
+                    poke(zs, c1 * yv - c3 * hi2 + peek(zs, i2 + 1, ch), i2, ch);
+                    poke(zs, c2 * yv - c4 * hi2, i2 + 1, ch);
+                    ki += 4;
+                    poke(tv, lo2, nbase + 2 * mi, 0);
+                    poke(tv, hi2, nbase + 2 * mi + 1, 0);
+                }
+                // ping-pong between the two halves of tv (0 / 32). No swap through a temporary:
+                // gen~ compiles `t = a;` as an alias and loses it once a is reassigned.
+                base = 32 - base;
+                nbase = 32 - base;
+                nn = nn * 2;
+                ww = ww / 2;
+            }
+            yo = 0;
+            for (bi = 0; bi < nb; bi += 1) {
+                bvv = peek(tv, base + bi, 0);
+                if (synth) {
+                    yo += bvv * peek(gl, bi, 3 * sidx + 2);
+                }
+                if (sidx == 2) {
+                    if (ch == 4 && part) poke(lband, bvv, bi, 0);
+                    else {
+                        mono = (ch == 5) ? 0.5 * (peek(lband, bi, 0) + bvv) : bvv;
+                        pw = peek(lenv, bi, 0);
+                        poke(lenv, pw + (mono * mono - pw) * kEnv, bi, 0);
+                    }
+                }
+            }
+            poke(outs, yo, ch, 0);
+        } else {
+            poke(outs, 0, ch, 0);
+        }
+    }
+    yAL = peek(outs, 0, 0);
+    yAR = peek(outs, 1, 0);
+    yBL = peek(outs, 2, 0);
+    yBR = peek(outs, 3, 0);
+    yLL = peek(outs, 4, 0);
+    yLR = peek(outs, 5, 0);
+} else {
+    // STFT path: write inputs, take this sample's output from the overlap-add rings
+    wi = widx;
+    poke(inr, aL, wi, 0);
+    poke(inr, aR, wi, 1);
+    poke(inr, bL, wi, 2);
+    poke(inr, bR, wi, 3);
+    poke(inr, liveOn ? lL : 0, wi, 4);
+    poke(inr, liveOn ? lR : 0, wi, 5);
+    for (ch = 0; ch < 6; ch += 1) {
+        poke(outs, peek(ola, wi, ch), ch, 0);
+        poke(ola, 0, wi, ch);
+    }
+    yAL = peek(outs, 0, 0);
+    yAR = peek(outs, 1, 0);
+    yBL = peek(outs, 2, 0);
+    yBR = peek(outs, 3, 0);
+    yLL = peek(outs, 4, 0);
+    yLR = peek(outs, 5, 0);
+    // one frame per source per hop, staggered across the hop to spread the work
+    ph = wi % HOPF;
+    sidx = -1;
+    if (ph == HOPF - 1) sidx = 0;
+    if (ph == 340) sidx = 1;
+    if (ph == 169) sidx = 2;
+    doF = 0;
+    if (sidx == 0) doF = okA;
+    if (sidx == 1) doF = okB;
+    if (sidx == 2) doF = liveOn;
+    if (doF) {
+        c0i = sidx * 2;
+        c1i = c0i + 1;
+        synth = sidx < 2 || part;
+        // load oldest-first, windowed, into bit-reversed order (L real, R imaginary)
+        for (ni = 0; ni < NF; ni += 1) {
+            ix = wi + 1 + ni;
+            if (ix >= NF) ix = ix - NF;
+            rv = peek(frev, ni, 0);
+            wv = peek(fwin, ni, 0);
+            poke(fre, peek(inr, ix, c0i) * wv, rv, 0);
+            poke(fim, peek(inr, ix, c1i) * wv, rv, 0);
+        }
+        fsz = 1;
+        for (st = 0; st < 11; st += 1) {
+            fsz = fsz * 2;
+            half = fsz / 2;
+            stp = NF / fsz;
+            for (ii = 0; ii < NF; ii += fsz) {
+                kk = 0;
+                for (ji = ii; ji < ii + half; ji += 1) {
+                    li = ji + half;
+                    cc = peek(ftw, kk, 0);
+                    ss = peek(ftw, kk, 1);
+                    rl = peek(fre, li, 0);
+                    il = peek(fim, li, 0);
+                    tr = rl * cc + il * ss;
+                    ti = il * cc - rl * ss;
+                    rj = peek(fre, ji, 0);
+                    ij = peek(fim, ji, 0);
+                    poke(fre, rj - tr, li, 0);
+                    poke(fim, ij - ti, li, 0);
+                    poke(fre, rj + tr, ji, 0);
+                    poke(fim, ij + ti, ji, 0);
+                    kk += stp;
+                }
+            }
+        }
+        if (sidx == 2) {
+            // follower: power of the mono sum per rectangular band, normalised like the analysis
+            for (bi = 0; bi < 32; bi += 1) {
+                poke(gdb, 0, bi, 0);
+            }
+            for (ki = 1; ki < 1024; ki += 1) {
+                rb = peek(binmap, ki, 2);
+                if (rb >= 0) {
+                    ar = peek(fre, ki, 0);
+                    ai = peek(fim, ki, 0);
+                    br = peek(fre, NF - ki, 0);
+                    bim = peek(fim, NF - ki, 0);
+                    mr = (ar + br + ai + bim) * 0.25;
+                    mim = (ai - bim - ar + br) * 0.25;
+                    poke(gdb, peek(gdb, rb, 0) + mr * mr + mim * mim, rb, 0);
+                }
+            }
+            for (bi = 0; bi < nb; bi += 1) {
+                poke(lfft, peek(gdb, bi, 0) * 2 / (NF * NF * 0.5), bi, 0);
+            }
+        }
+        if (synth) {
+            for (bi = 0; bi < nb; bi += 1) {
+                poke(gdb, atodb(max(0.0000001, peek(gl, bi, 3 * sidx + 2))), bi, 0);
+            }
+            for (ki = 0; ki < NF; ki += 1) {
+                kb = ki <= 1024 ? ki : NF - ki;
+                lo = peek(binmap, kb, 0);
+                fr = peek(binmap, kb, 1);
+                gk = dbtoa(peek(gdb, lo, 0) + (peek(gdb, lo + 1, 0) - peek(gdb, lo, 0)) * fr);
+                if (peek(gl, lo, 3 * sidx + 2) <= 0 && peek(gl, lo + 1, 3 * sidx + 2) <= 0) gk = 0;
+                poke(fre, peek(fre, ki, 0) * gk, ki, 0);
+                poke(fim, -peek(fim, ki, 0) * gk, ki, 0); // conjugate: inverse via the forward transform
+            }
+            for (ii = 0; ii < NF; ii += 1) {
+                jj = peek(frev, ii, 0);
+                if (jj > ii) {
+                    tr = peek(fre, ii, 0);
+                    ti = peek(fim, ii, 0);
+                    poke(fre, peek(fre, jj, 0), ii, 0);
+                    poke(fim, peek(fim, jj, 0), ii, 0);
+                    poke(fre, tr, jj, 0);
+                    poke(fim, ti, jj, 0);
+                }
+            }
+            fsz = 1;
+            for (st = 0; st < 11; st += 1) {
+                fsz = fsz * 2;
+                half = fsz / 2;
+                stp = NF / fsz;
+                for (ii = 0; ii < NF; ii += fsz) {
+                    kk = 0;
+                    for (ji = ii; ji < ii + half; ji += 1) {
+                        li = ji + half;
+                        cc = peek(ftw, kk, 0);
+                        ss = peek(ftw, kk, 1);
+                        rl = peek(fre, li, 0);
+                        il = peek(fim, li, 0);
+                        tr = rl * cc + il * ss;
+                        ti = il * cc - rl * ss;
+                        rj = peek(fre, ji, 0);
+                        ij = peek(fim, ji, 0);
+                        poke(fre, rj - tr, li, 0);
+                        poke(fim, ij - ti, li, 0);
+                        poke(fre, rj + tr, ji, 0);
+                        poke(fim, ij + ti, ji, 0);
+                        kk += stp;
+                    }
+                }
+            }
+            // 1/N for the inverse, 1/2 for sqrt-Hann^2 overlap-add at hop N/4; imaginary part negated back
+            osc = 1 / (NF * 2);
+            for (ni = 0; ni < NF; ni += 1) {
+                ix = wi + 1 + ni;
+                if (ix >= NF) ix = ix - NF;
+                wv = peek(fwin, ni, 0) * osc;
+                poke(ola, peek(ola, ix, c0i) + peek(fre, ni, 0) * wv, ix, c0i);
+                poke(ola, peek(ola, ix, c1i) - peek(fim, ni, 0) * wv, ix, c1i);
+            }
+        }
+    }
+    wi = wi + 1;
+    if (wi >= NF) wi = 0;
+    widx = wi;
+}
+
+// ------------------------------------------------------------------ mix, soft clip
+anySolo = p_soloA > 0.5 || p_soloB > 0.5;
+mA = anySolo ? (p_soloA > 0.5 ? 1 : 0) : 1;
+mB = anySolo ? (p_soloB > 0.5 ? 1 : 0) : 1;
+mL = anySolo ? 0 : 1;
+gA = p_gainA > -69.9 ? dbtoa(p_gainA) : 0;
+gB = p_gainB > -69.9 ? dbtoa(p_gainB) : 0;
+liveL = 0;
+liveR = 0;
+if (part) {
+    liveL = yLL;
+    liveR = yLR;
+} else if (aud < 0) {
+    gd = p_liveDry > -69.9 ? dbtoa(p_liveDry) : 0;
+    liveL = lL * gd;
+    liveR = lR * gd;
+}
+oL = mA * gA * yAL + mB * gB * yBL + mL * eL * liveL;
+oR = mA * gA * yAR + mB * gB * yBR + mL * eL * liveR;
+oL = oL == oL ? oL : 0;
+oR = oR == oR ? oR : 0;
+// level ring for the feedback detector: live input vs the files-only part of the output
+fL = mA * gA * yAL + mB * gB * yBL;
+fR = mA * gA * yAR + mB * gB * yBR;
+inAcc = iacc + 0.5 * (lL * lL + lR * lR);
+outAcc = oacc + 0.5 * (fL * fL + fR * fR);
+// soft clipper: linear below the knee, tanh into a -0.3 dBFS ceiling
+ceil3 = 0.9660508789898133;
+knee = 0.75;
+axL = abs(oL);
+if (axL > knee) oL = (oL > 0 ? 1 : -1) * (knee + (ceil3 - knee) * tanh((axL - knee) / (ceil3 - knee)));
+axR = abs(oR);
+if (axR > knee) oR = (oR > 0 ? 1 : -1) * (knee + (ceil3 - knee) * tanh((axR - knee) / (ceil3 - knee)));
+out1 = oL;
+out2 = oR;
+out3 = oCont;
+out4 = oShare;
+out5 = oFlip;
+out6 = oLive;
