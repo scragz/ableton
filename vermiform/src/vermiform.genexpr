@@ -8,11 +8,21 @@ resonator(x,hz,bw) {
  z2=z1;z1=v;
  return v;
 }
+// Klatt's DC-unity resonator, used where resonators are cascaded: the formant peaks emerge from the chain
+// and the overall level is set by the JS-computed norm instead of ad-hoc tap weights.
+resdc(x,hz,bw) {
+ History z1(0); History z2(0);
+ r=exp(-pi*clamp(bw,20,1500)/8000);
+ a=2*r*cos(twopi*clamp(hz,80,3750)/8000);
+ v=fixdenorm(clamp(x*(1-a+r*r)+a*z1-r*r*z2,-16,16));
+ z2=z1;z1=v;
+ return v;
+}
 Param core(0); Param speed(1); Param pitch(120); Param voiced(1); Param energy(.6);
 Param gate(0); Param switchgate(1); Param output(-12); Param width(.35); Param velocity(.8);
 Param compost(0); Param freeze(0); Param start(0); Param length(.4); Param window(0);
 Param triggerid(0); Param phone(0); Param quant(256); Param bits(16); Param drive(1);
-Param nasal(0); Param parallel(0); Param rot(0); Param rotindex(0);
+Param nasal(0); Param parallel(0); Param rot(0); Param rotindex(0); Param fnorm(1);
 Buffer segments;
 Buffer scopes;
 Data ring(524288,2);
@@ -20,7 +30,7 @@ History zx1(0); History zx2(0);
 History clk(0); History phase(0); History previousTrigger(0);
 History wp(0); History rp(0); History samplesStored(0);
 History gain(0); History switchGain(0); History held(0); History filterOutput(0);
-History spitch(120); History svoice(1); History senergy(0);
+History spitch(120); History svoice(1); History senergy(0); History slognorm(0);
 History sf1(730); History sf2(1090); History sf3(2440); History sf4(3300); History sf5(3650);
 History sb1(65); History sb2(95); History sb3(130); History sb4(200); History sb5(260);
 History sk1(0); History sk2(0); History sk3(0); History sk4(0); History sk5(0);
@@ -48,6 +58,8 @@ sm=1-exp(-1/(samplerate*.006));
 gain+=(gate*velocity*pow(10,output/20)-gain)*sm;
 switchGain+=(switchgate-switchGain)*(1-exp(-1/(samplerate*.002)));
 spitch+=(pitch-spitch)*sm;svoice+=(voiced-svoice)*sm;senergy+=(energy-senergy)*sm;
+// norm spans several decades between phonemes, so it glides in the log domain alongside the formants.
+slognorm+=(log(clamp(fnorm,1e-5,1e5))-slognorm)*sm;
 sk1+=(clamp(k1,-.985,.985)-sk1)*sm;
 sk2+=(clamp(k2,-.985,.985)-sk2)*sm;
 sk3+=(clamp(k3,-.985,.985)-sk3)*sm;
@@ -73,11 +85,17 @@ if(trig){phase=0;rp=0;}
 if(step){
  phase=wrap(phase+spitch/8000,0,1);
  // A band-limited-at-the-voice-clock harmonic glottis; noise is held at the same clock.
- pulse=(phase<spitch/8000?1:0)-spitch/8000;
+ // An impulse train's RMS grows with sqrt(f0); the scale holds it constant from 60 Hz up (below that,
+ // per-click level stays fixed so sub-audio clicks don't explode). Noise sits ~7 dB under the voice.
+ pulse=((phase<spitch/8000?1:0)-spitch/8000)*sqrt(120/max(spitch,60));
  held=noise();
- excitation=mix(held*.35,pulse,svoice)*senergy;
+ excitation=mix(held*.16,pulse,svoice)*senergy;
+ snorm=exp(slognorm);
  // Ten-stage inverse lattice, backward residuals use only previous-step state.
- u10=excitation*.12;
+ // sqrt(prod(1-k^2)) is the lattice's own white-noise gain, so every frame (clean, raw or corrupted)
+ // comes out at the excitation's level instead of 30 dB louder for clustered-formant fricatives.
+ lnorm=sqrt(max(1e-12,(1-sk1*sk1)*(1-sk2*sk2)*(1-sk3*sk3)*(1-sk4*sk4)*(1-sk5*sk5)*(1-sk6*sk6)*(1-sk7*sk7)*(1-sk8*sk8)*(1-sk9*sk9)*(1-sk10*sk10)));
+ u10=excitation*lnorm*2.5;
  u9=u10-sk10*l10;
  u8=u9-sk9*l9;
  u7=u8-sk8*l8;
@@ -98,17 +116,17 @@ if(step){
  l3=fixdenorm(clamp(l2+sk2*u1,-8,8));
  l2=fixdenorm(clamp(l1+sk1*u0,-8,8));
  l1=fixdenorm(clamp(u0,-8,8));
- lpc=tanh(u0*.55);
+ lpc=tanh(u0);
 
- // GI-inspired cascade: three distinct resonators driven by an allophone frame.
- a1=resonator(excitation,sf1,sb1);
- a2=resonator(a1,sf2,sb2);
- a3=resonator(a2,sf3,sb3);
- intelli=tanh((a1*.4+a2*15+a3*120)*2);
+ // GI-inspired cascade: three distinct resonators driven by an allophone frame, gain-normalized by JS.
+ a1=resdc(excitation*snorm,sf1,sb1);
+ a2=resdc(a1,sf2,sb2);
+ a3=resdc(a2,sf3,sb3);
+ intelli=tanh(a3*2.5);
  // Votrax-style parallel formants, with drive inside the excitation path.
  vx=tanh(excitation*drive);
  v1=resonator(vx,sf1,sb1);v2=resonator(vx,sf2,sb2);v3=resonator(vx,sf3,sb3);
- vermis=tanh((v1+v2*.65+v3*.35)*2.4);
+ vermis=tanh((v1+v2*.65+v3*.35)*4.8);
  // SAM-inspired control quantization: centers are quantized before filter recursion.
  qstep=4000/max(2,quant);
  saw=(phase*2-1)*svoice+held*(1-svoice)*.5;
@@ -127,15 +145,16 @@ if(step){
  segment*=rot>.05&&wrap(quadrant+rotindex,4,8)>6?-1:1;
  digi=mix(held*.25,segment,svoice)*senergy;
  // Klatt-style cascade / parallel bank, five poles and a nasal zero pair.
- zeroInput=excitation;
+ // snorm (from JS) is the inverse white-noise gain of whichever bank is active, applied at the input.
+ zeroInput=excitation*snorm;
  nasalZero=zeroInput-2*cos(twopi*280/8000)*zx1+zx2;
  zx2=zx1;zx1=zeroInput;
  kx=mix(zeroInput,nasalZero*.6,nasal);
- c1=resonator(kx,sf1,sb1);c2=resonator(c1,sf2,sb2);c3=resonator(c2,sf3,sb3);
- c4=resonator(c3,sf4,sb4);c5=resonator(c4,sf5,sb5);
+ c1=resdc(kx,sf1,sb1);c2=resdc(c1,sf2,sb2);c3=resdc(c2,sf3,sb3);
+ c4=resdc(c3,sf4,sb4);c5=resdc(c4,sf5,sb5);
  p1=resonator(kx,sf1,sb1);p2=resonator(kx,sf2,sb2);p3=resonator(kx,sf3,sb3);
  p4=resonator(kx,sf4,sb4);p5=resonator(kx,sf5,sb5);
- klatt=mix(tanh((c1*.5+c2*8+c3*70+c4*250+c5*600)),tanh((p1+p2*.65+p3*.3+p4*.12+p5*.08)*2.2),parallel);
+ klatt=mix(tanh(c5*2.5),tanh((p1+p2*.65+p3*.3+p4*.12+p5*.08)*2.5),parallel);
  voice=core<.5?lpc:core<1.5?intelli:core<2.5?vermis:core<3.5?sam:core<4.5?digi:klatt;
  levels=pow(2,bits-1);
  filterOutput=round(voice*levels)/levels;

@@ -34,6 +34,9 @@ def reflection(f,bw):
         a=[(a[j]-k*a[order-j])/(1-k*k) for j in range(order)]
     return ks
 
+# Fricative levels relative to vowels (.6): voiced fricatives a little under, sibilants .35, and the weak
+# non-sibilants and aspiration lower still. Previously any partly voiced phone (HH at .1) got the full .6.
+ENERGY={'V':.5,'DH':.5,'Z':.5,'ZH':.5,'JH':.5,'F':.22,'TH':.22,'HH':.25}
 def make_tables():
     phones=[]
     for i,name in enumerate(NAMES):
@@ -44,7 +47,7 @@ def make_tables():
         f=[f1*shift,f2*shift,f3*shift,3300,3650]
         bw=[65,95,130,200,260]
         if v<.6:bw=[160,220,300,350,400]
-        phones.append(dict(name=name,base=base,f=f,bw=bw,k=reflection(f,bw),voiced=v,energy=0 if base=='PA' else (.6 if v else .35),duration=d+(variant-1),pitch=1.))
+        phones.append(dict(name=name,base=base,f=f,bw=bw,k=reflection(f,bw),voiced=v,energy=0 if base=='PA' else ENERGY.get(base,.6 if v else .35),duration=d+(variant-1),pitch=1.))
     return phones
 
 PHRASES=[

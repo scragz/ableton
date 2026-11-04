@@ -144,6 +144,28 @@ function modifyFrame(f){var C=S.mode>=63?storedXYZ:S;
 // Pitch knob: 64 = 120 Hz. Down 7 octaves to ~0.94 Hz (single glottal clicks ringing the filter),
 // up 4 octaves to ~1.9 kHz. Hard limits sit under the 8 kHz voice clock's Nyquist.
 var PITCH_MIN=.5,PITCH_MAX=3800;
+// Inverse white-noise gain of the resonator bank gen~ is about to run (Intelliworm's 3-stage cascade,
+// Wormant's 5-stage cascade or parallel bank, nasal zero included). Without it the filter's own gain
+// swung ~30 dB between phonemes and clustered-formant fricatives buried the vowels. The impulse response
+// mirrors the GenExpr exactly (resdc for cascades, resonator for the parallel bank); results are cached
+// because modulation calls publishFrame far more often than the formants actually change.
+var normCache={},normCount=0;
+function filterNorm(core,f,nasal,parallel){
+ var casc=core==1||!parallel,stages=core==1?3:5,i,j,n;
+ var key=core+'|'+(casc?1:0)+'|'+(core==5?nasal:0)+'|'+f.f.slice(0,stages).join(',')+'|'+f.bw.slice(0,stages).join(',');
+ if(normCache[key]!==undefined)return normCache[key];
+ var g=[],a=[],c=[],z1=[],z2=[],W=[1,.65,.3,.12,.08],cs=Math.cos(2*Math.PI*280/8000),e=0;
+ for(j=0;j<stages;j++){var r=Math.exp(-Math.PI*clamp(f.bw[j],20,1500)/8000);a[j]=2*r*Math.cos(2*Math.PI*clamp(f.f[j],80,3750)/8000);c[j]=r*r;g[j]=casc?1-a[j]+c[j]:1-r;z1[j]=0;z2[j]=0;}
+ var nz=core==5?nasal*.6:0;
+ for(n=0;n<2048;n++){
+  var x=n==0?1-(core==5?nasal:0)+nz:n==1?-2*cs*nz:n==2?nz:0,y=0,v=x;
+  for(j=0;j<stages;j++){if(casc){v=g[j]*v+a[j]*z1[j]-c[j]*z2[j];z2[j]=z1[j];z1[j]=v;}else{var w=g[j]*x+a[j]*z1[j]-c[j]*z2[j];z2[j]=z1[j];z1[j]=w;y+=W[j]*w;}}
+  if(casc)y=v;e+=y*y;
+ }
+ var out=clamp(1/Math.sqrt(Math.max(e,1e-30)),1e-5,1e5);
+ if(++normCount>512){normCache={};normCount=0;}
+ normCache[key]=out;return out;
+}
 function pitchCurve(n){return n<64?Math.pow(2,(n-64)*7/64):Math.pow(2,(n-64)*4/63);}
 function publishFrame(){var C=S.mode>=63?storedXYZ:S;
  if(!sequence.length||switching)return;
@@ -153,8 +175,9 @@ function publishFrame(){var C=S.mode>=63?storedXYZ:S;
  var pitchControl=m.x=='Pitch'?C.x:m.z=='Pitch'?C.z:64;
  var pitch=120*pitchCurve(pitchControl)*Math.pow(2,(notePitch-60+bendValue)/12)*f.pitch*intonation;
  sendFrame('pitch',clamp(pitch,PITCH_MIN,PITCH_MAX));sendFrame('voiced',f.voiced);sendFrame('energy',f.energy);
- sendFrame('phone',f.segment===undefined?id:f.segment);sendFrame('nasal',/^(M|N|NG|ER)$/.test(f.base)? .65 : (m.mode==57||m.mode==58?.35:0));
- sendFrame('parallel',m.mode>=54&&m.mode<=58?1:0);
+ var nasal=/^(M|N|NG|ER)$/.test(f.base)? .65 : (m.mode==57||m.mode==58?.35:0),parallel=m.mode>=54&&m.mode<=58?1:0;
+ sendFrame('phone',f.segment===undefined?id:f.segment);sendFrame('nasal',nasal);sendFrame('parallel',parallel);
+ sendFrame('fnorm',m.core==1||m.core==5?filterNorm(m.core,f,nasal,parallel):1);
  sendFrame('quant',f.quant|| (m.core==3?(m.mode==45?2+Math.round(C.y/127*30):16):256));
  sendFrame('drive',m.mode==33||m.mode==34?1+C.y/127*14:1);
  sendFrame('bits',m.bits|| (m.core==3?7:16));

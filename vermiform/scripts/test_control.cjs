@@ -15,6 +15,18 @@ test('text field is live only for TTS sources',()=>{let c=load(),sent={};c.patch
  c.param('mode',7);c.commitMode();assert.equal(sent['textinput.ignoreclick'],0);
  c.param('mode',1);c.commitMode();assert.equal(sent['textinput.ignoreclick'],1);assert.equal(sent['textinput.textcolor'][3],.45);
  c.param('mode',30);c.commitMode();c.param('mode',63);c.commitMode();assert.equal(sent['textinput.ignoreclick'],0);});
+// Resonator cores get a per-frame inverse white-noise gain so vowels aren't buried under fricatives.
+// Unit-energy impulse response after scaling is the invariant; LPC normalizes inside gen~ and gets 1.
+test('resonator banks are gain-normalized per frame',()=>{let c=load();
+ const energy=(core,f,nasal,par)=>{const k=c.filterNorm(core,f,nasal,par),casc=core==1||!par,st=core==1?3:5,W=[1,.65,.3,.12,.08];let z1=Array(st).fill(0),z2=Array(st).fill(0),e=0;
+  const co=[...Array(st)].map((_,j)=>{const r=Math.exp(-Math.PI*Math.min(1500,Math.max(20,f.bw[j]))/8000),a=2*r*Math.cos(2*Math.PI*Math.min(3750,Math.max(80,f.f[j]))/8000);return [casc?1-a+r*r:1-r,a,r*r];});
+  const cs=Math.cos(2*Math.PI*280/8000),nz=core==5?nasal*.6:0;
+  for(let n=0;n<4096;n++){let x=(n==0?1-(core==5?nasal:0)+nz:n==1?-2*cs*nz:n==2?nz:0)*k,v=x,y=0;for(let j=0;j<st;j++){const w=(casc?co[j][0]*v:co[j][0]*x)+co[j][1]*z1[j]-co[j][2]*z2[j];z2[j]=z1[j];z1[j]=w;if(casc)v=w;else y+=W[j]*w;}e+=(casc?v:y)**2;}return e;};
+ for(const name of ['AA','IY','SS','SH','MM','FF'])for(const [core,par] of [[1,0],[5,0],[5,1]]){const f=c.TABLES.phones.find(p=>p.name==name),n=/^(M|N|NG|ER)$/.test(f.base)?.65:0;
+  assert.ok(Math.abs(energy(core,f,n,par)-1)<1e-6,`${name} core ${core} parallel ${par}`);}
+ c.param('mode',1);c.commitMode();assert.equal(last(c,'fnorm'),1);
+ c.param('mode',22);c.commitMode();assert.ok(last(c,'fnorm')!==1&&last(c,'fnorm')>0);
+ c.param('mode',54);c.commitMode();assert.equal(last(c,'parallel'),1);assert.ok(last(c,'fnorm')>0);});
 // Route messages the way Max does: a same-named JS function wins over anything().
 function dispatch(c,name,...args){if(typeof c[name]==='function')return c[name](...args);c.messagename=name;return c.anything(...args);}
 test('Speed dial message reaches the clock',()=>{for(const [n,want] of [[0,1/32],[64,1],[127,4]]){let c=load();c.messages.length=0;dispatch(c,'speed',n);assert.ok(Math.abs(last(c,'speed')-want)<1e-9,`speed ${n} sent ${last(c,'speed')}`);}
