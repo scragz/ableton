@@ -9,7 +9,7 @@ for(var u=0;u<8;u++){userTables[u]=[];for(var j=0;j<256;j++)userTables[u].push(j
 function send(k,v){outlet(0,k,v);}
 function view(){outlet(1,arrayfromargs(arguments));}
 function bind(st,ex,tb,mt,me){stateBuffer=new Buffer(st);exchange=new Buffer(ex);tableBuffer=new Buffer(tb);matrixBuffer=new Buffer(mt);meterBuffer=new Buffer(me);initialize();}
-function initialize(){if(!exchange)return;send('ready',0);var all=Materia.tables();tableBuffer.poke(1,0,all);writeUsers();updateMatrix();Object.keys(params).forEach(function(k){send(k,params[k]);});graph();clockDiv();if(pending){applyState(pending);pending=null;}ready=true;send('ready',1);tab(selectedTab);timer.interval=50;timer.repeat();saveTimer.interval=250;saveTimer.repeat();}
+function initialize(){if(!exchange)return;send('ready',0);var all=Materia.tables();tableBuffer.poke(1,0,all);writeUsers();updateMatrix();Object.keys(params).forEach(function(k){send(k,params[k]);});graph();clockDiv();if(pending){applyState(pending);pending=null;}ready=true;send('ready',1);tab(selectedTab);timer.interval=50;timer.repeat();}
 function init(){if(!exchange)return;setupAPI();}
 function setupAPI(){try{observer=new LiveAPI(function(a){if(armed && a[0]==='selected_parameter')mapTask.schedule(0);},'live_set view');observer.property='selected_parameter';restoreMappings();}catch(e){status('Mapping available in Live');}}
 function anything(){var a=arrayfromargs(arguments),k=messagename;if(params.hasOwnProperty(k)){params[k]=Number(a[0]);send(k,params[k]);if(/_(src|gate|a|b|bus|sync|mode)$/.test(k))graph();if(k==='m_preset'||k==='m_seed')updateMatrix();if(k==='tclk_div')clockDiv();view('param',k,params[k]);return;} }
@@ -19,7 +19,7 @@ function transport(v){send('playing',v);}
 function updateMatrix(){var a=params.m_preset===5?customMatrix:Materia.matrix(params.m_preset,Math.floor(params.m_seed));if(matrixBuffer)matrixBuffer.poke(1,0,a);view.apply(this,['matrix'].concat(a));}
 function matrixcell(row,col){row=Math.floor(row);col=Math.floor(col);if(row<0||row>7||col<0||col>7)return;if(params.m_preset!==5)customMatrix=Materia.matrix(params.m_preset,params.m_seed);customMatrix[row]^=1<<col;this.patcher.getnamed('m_preset').message(5);params.m_preset=5;updateMatrix();notifyclients();}
 function writeUsers(){if(tableBuffer)for(var i=0;i<8;i++)tableBuffer.poke(1,167936+i*256,userTables[i]);}
-function drawpoint(table,index,value){table=Math.max(0,Math.min(7,Math.floor(table)));index=Math.max(0,Math.min(255,Math.floor(index)));value=Math.max(0,Math.min(255,Math.floor(value)));userTables[table][index]=value;if(tableBuffer)tableBuffer.poke(1,167936+table*256+index,value);}
+function drawpoint(table,index,value){table=Math.max(0,Math.min(7,Math.floor(table)));index=Math.max(0,Math.min(255,Math.floor(index)));value=Math.max(0,Math.min(255,Math.floor(value)));userTables[table][index]=value;if(tableBuffer)tableBuffer.poke(1,167936+table*256+index,value);markLater();}
 function importtable(path){try{var f=new File(path,'read');if(!f.isopen)throw Error('Cannot read file');var raw='';while(f.position<f.eof)raw+=f.readline()+' ';f.close();var a=raw.trim()[0]==='['?JSON.parse(raw):raw.trim().split(/[\s,;]+/).map(Number);if(a.length!==256||a.some(function(v){return !isFinite(v);}))throw Error('Expected exactly 256 numeric values');var t=Math.min(7,Math.floor(params.j_table));userTables[t]=a.map(function(v){return Math.max(0,Math.min(255,Math.round(v)));});writeUsers();notifyclients();status('User table imported');}catch(e){status(String(e));}}
 function coherent(){if(!exchange)return lastGood.slice();for(var tries=0;tries<8;tries++){var seq=exchange.peek(1,3),base=2048+(seq%2)*320;var data=exchange.peek(1,base,320);if(seq===exchange.peek(1,3)){lastGood=Array.prototype.slice.call(data);return lastGood.slice();}}return lastGood.slice();}
 function restoreState(s){if(!exchange||!s||s.length!==320)return;exchange.poke(1,32,s);send('restore_request',++request);lastGood=s.slice();}
@@ -28,12 +28,17 @@ function setvalueof(v){try{var data=typeof v==='string'?JSON.parse(v):JSON.parse
 function applyState(d){slots=d.slots||[null,null];customMatrix=d.matrix||customMatrix;userTables=d.user||userTables;mappingPaths=d.mappings||mappingPaths;writeUsers();updateMatrix();uploadSlots();restoreState(Materia.clearState(d.state,Math.floor(params.load_mode)));restoreMappings();}
 function uploadSlots(){if(!exchange)return;for(var n=0;n<2;n++){if(slots[n])exchange.poke(1,1024+n*320,slots[n]);exchange.poke(1,5+n,slots[n]?1:0);}}
 function store(n){n=Math.floor(n)-1;if(n<0||n>1)return;slots[n]=coherent();uploadSlots();notifyclients();status('Stored S'+(n+1));}
-function recall(n){n=Math.floor(n)-1;if(n<0||n>1||!slots[n]){status('Slot empty');return;}restoreState(slots[n]);notifyclients();status('Recalled S'+(n+1));}
-function clearconfirmed(which){if(which==='all')restoreState(Materia.zeros(320));else send('clear'+which,++request);notifyclients();status(which==='all'?'Machine cleared':'Rostock '+which+' cleared');}
-// The blob (gen state, slots, matrix, user tables, mappings) is pushed to Live by saveTimer every 250 ms.
-// Parameter changes and table-editor drags deliberately don't call notifyclients(): Live already stores the
-// parameters, and under an LFO or a drag each call re-serialized ~3000 numbers on the UI thread per step.
-function markDirty(){if(ready)notifyclients();}
+function recall(n){n=Math.floor(n)-1;if(n<0||n>1||!slots[n]){status('Slot empty');return;}restoreState(slots[n]);status('Recalled S'+(n+1));}
+function clearconfirmed(which){if(which==='all')restoreState(Materia.zeros(320));else send('clear'+which,++request);status(which==='all'?'Machine cleared':'Rostock '+which+' cleared');}
+// Every notifyclients() pushes the blob (gen state, slots, matrix, user tables, mappings) to Live, and Live
+// records each push as an undoable parameter change. So push only when persistent config changes:
+// discrete actions (store, matrix cell, import, map/unmap) push once; a table-editor drag marks dirty and
+// saveTimer pushes once, 300 ms after the last point. Never push on a repeating timer: that buried every
+// real undo step under "Materia" entries. Parameter changes don't push (Live already stores them), and
+// recall/clear don't either (spec 9.5: no undo steps for machine-state jumps).
+var dirty=false;
+function markLater(){dirty=true;saveTimer.cancel();saveTimer.schedule(300);}
+function markDirty(){if(ready&&dirty){dirty=false;notifyclients();}}
 function tab(name){selectedTab=String(name);SCHEMA.forEach(function(p){var o=this.patcher.getnamed(p.key),label=this.patcher.getnamed('label_'+p.key);var vis=p.tab===selectedTab || ['da_src','db_src','da_gain','db_gain'].indexOf(p.key)>=0;o.message('hidden',vis?0:1);if(label)label.message('hidden',vis?0:1);},this);
  ['matrixgrid','tableedit','importbutton','store1','store2','recall1','recall2','clearall','clearros1','clearros2','map1','map2','map3','map4','unmap1','unmap2','unmap3','unmap4'].forEach(function(k){var o=this.patcher.getnamed(k);if(!o)return;var show=(k==='matrixgrid'&&name==='MTX')||((k==='tableedit'||k==='importbutton')&&name==='JEN')||(/^(store|recall|clearall)/.test(k)&&name==='STATE')||(k==='clearros1'&&name==='ROS1')||(k==='clearros2'&&name==='ROS2')||(/^(map|unmap)/.test(k)&&name==='TAP'+k.slice(-1));o.message('hidden',show?0:1);},this);view('tab',name);}
 function tick(){if(!meterBuffer)return;view.apply(this,['meters'].concat(Array.prototype.slice.call(meterBuffer.peek(1,0,47))));if(selectedTab==='JEN'){var t=Math.min(Math.floor(params.j_table),Materia.counts[params.j_family]-1);var a=tableBuffer.peek(1,Materia.offsets[params.j_family]+t*256,256);this.patcher.getnamed('tableedit').message.apply(this.patcher.getnamed('tableedit'),['values'].concat(Array.prototype.slice.call(a)));} }

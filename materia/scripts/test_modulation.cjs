@@ -20,6 +20,8 @@ assert.equal(notifies,0,`notifyclients called ${notifies} times during modulatio
 assert.equal(writes.length,0,`${writes.length} UI-object writes during modulation`);
 for(let i=0;i<300;i++)ctx.drawpoint(0,i%256,i%255);
 assert.equal(notifies,0,'table drags rely on the save timer');
-ctx.markDirty();assert.equal(notifies,1,'save timer still notifies');
+ctx.markDirty();assert.equal(notifies,1,'drag pushes once when the save timer fires');
+ctx.markDirty();assert.equal(notifies,1,'save timer is idle when nothing changed (no undo spam)');
 ctx.store(1);assert.equal(notifies,2,'discrete actions still notify immediately');
-console.log(`PASS: ${cont.length*500} modulation steps (${cont.join(', ')}) and 300 table-drag points: 0 notifyclients, 0 UI writes; save timer and Store still notify.`);
+ctx.recall(1);ctx.clearconfirmed('all');assert.equal(notifies,2,'recall/clear do not push (no undo steps)');
+console.log(`PASS: ${cont.length*500} modulation steps (${cont.join(', ')}) and 300 table-drag points: 0 notifyclients, 0 UI writes; one push per drag, idle timer silent, Store notifies, recall doesn't.`);
