@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moirai manual</title>
+<!--FONTS-->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700&family=Alegreya+SC:wght@700&family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&family=Space+Mono:wght@400;700&display=swap">
+<!--/FONTS-->
+<style>
+  :root {
+    --ink: #070B1C; --slate: #141A2E; --bone: #E6E1DB; --bright: #F4F0EA; --lilac: #CDBFDD; --dim: #7D7592;
+    --indigo: #6675FF; --blue: #1E3AFF; --violet: #46345E; --gold: #C3A35F;
+  }
+  @page {
+    size: letter;
+    margin: 43.5pt 50.2pt 54pt 50.2pt;
+    background: var(--ink);
+    @bottom-left { content: "GRIMOIRE / MOIRAI / MANUAL"; font: 400 6.6pt "Space Mono", monospace; color: #7D7592; vertical-align: middle; }
+    @bottom-right { content: counter(page); font: 700 7pt "Space Mono", monospace; color: #C3A35F; vertical-align: middle; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--ink); color: var(--bone); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font: 400 10pt/1.47 "Recursive", sans-serif; font-variation-settings: "CASL" 0, "MONO" 0; }
+  header { background: radial-gradient(ellipse 70% 55% at 55% 60%, rgba(90, 107, 255, 0.075), rgba(90, 107, 255, 0) 70%); }
+  .kicker { font: 700 7.4pt "Space Mono", monospace; letter-spacing: 0.32em; color: var(--indigo); text-transform: uppercase; margin: 0; }
+  h1 { font: 700 52pt/1.05 "Alegreya", serif; color: var(--bone); margin: 2pt 0 0; letter-spacing: -0.005em; }
+  .tagline { font-size: 13pt; font-weight: 600; font-variation-settings: "slnt" -15, "CRSV" 1, "CASL" 0; margin: 0 0 9pt; }
+  p { margin: 0 0 6.5pt; }
+  b, strong { color: var(--bright); font-weight: 700; }
+  h2 { font: 700 15pt/1.2 "Alegreya SC", serif; color: var(--bone); margin: 20pt 0 8pt; break-after: avoid; }
+  h3 { font-size: 9.2pt; font-weight: 700; margin: 9pt 0 2pt; break-after: avoid; }
+  pre { font: 400 7.1pt/1.62 "Space Mono", monospace; background: rgba(0, 0, 0, 0.45); border: 0.75pt solid rgba(30, 58, 255, 0.28);
+        border-radius: 2pt; padding: 9pt 11.3pt; margin: 0; white-space: pre; break-inside: avoid; }
+  ol.steps { list-style: none; padding: 0; margin: 0; font-size: 9.4pt; counter-reset: s; }
+  ol.steps li { counter-increment: s; position: relative; padding-left: 20.5pt; margin: 0 0 3.6pt; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0.4pt; top: 1.2pt; width: 13.5pt; height: 13.5pt;
+        border: 0.75pt solid rgba(30, 58, 255, 0.85); border-radius: 1.5pt; font: 700 7.4pt/12pt "Space Mono", monospace;
+        text-align: center; color: var(--bone); }
+  .group { font-size: 8.4pt; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; margin: 12pt 0 4pt; break-after: avoid; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  col.c { width: 117.8pt; } col.r { width: 96.8pt; }
+  th { font: 700 6.4pt "Space Mono", monospace; color: var(--lilac); letter-spacing: 0.12em; text-transform: uppercase; text-align: left;
+       padding: 0 6pt 3pt 0; border-bottom: 0.75pt solid var(--violet); }
+  td { vertical-align: top; padding: 4.2pt 6pt 4.6pt 0; border-bottom: 0.75pt solid var(--violet); font-size: 8.5pt; line-height: 1.5; }
+  td:first-child { font: 700 7.5pt/1.5 "Space Mono", monospace; color: var(--bone); padding-top: 4.4pt; }
+  td:nth-child(2) { font: 400 7pt/1.55 "Space Mono", monospace; color: var(--lilac); padding-top: 4.8pt; }
+  tr { break-inside: avoid; }
+  thead { display: table-header-group; }
+  ul { margin: 0 0 4pt; padding-left: 0; list-style: none; font-size: 9.2pt; }
+  ul li { margin: 0 0 3.2pt; padding-left: 13pt; position: relative; }
+  ul li::before { content: ""; position: absolute; left: 1.6pt; top: 0.62em; width: 3.2pt; height: 3.2pt; border-radius: 50%; background: var(--blue); }
+  .notes p { font-size: 9.2pt; }
+  .status { margin-top: 13pt; background: rgba(0, 0, 0, 0.35); border: 0.75pt solid rgba(30, 58, 255, 0.22); border-radius: 2pt;
+            padding: 8pt 11.3pt 9pt; font-size: 8.8pt; break-inside: avoid; }
+  .status .label { font: 700 6.6pt "Space Mono", monospace; letter-spacing: 0.32em; color: var(--gold); margin-bottom: 2pt; }
+  .status p { margin: 0; }
+</style>
+</head>
+<body>
+<header>
+  <p class="kicker">Instrument / Max for Live</p>
+  <h1>Moirai</h1>
+  <p class="tagline">Three tape loops, one thread.</p>
+  <p>Three loops of tape, one for each fate, all spun from a single sample. <b>Clotho</b> spins: she takes the sample in. <b>Lachesis</b> measures: she records what Clotho plays. <b>Atropos</b> cuts: she records Lachesis and keeps splicing her own tape. Each loop has one head that plays and overdubs in the same place, at any speed, and wears the tape a little more on every pass.</p>
+  <p>The three engines are identical. Their roles come from the defaults and the default routing, so any fate can do any job: rewire the thread, swap their speeds, let one shred while the others accrete. Each fate's strip holds what you play; its panel opens beside it for everything else.</p>
+  <p>Drop a sample and you hear it straight away through Dry. Clotho's loop comes round after 7.1 seconds, and from then on the three tapes keep building, wearing and cutting each other.</p>
+
+  <h2>Signal path</h2>
+<pre>sample (or live input)
+  -> per fate: source head (Position, Window, Scan, Spray) x Intake
+     + sends from the other two fates (Thread, Weave)
+     -> write at the head: Persist x aged old tape + new  -> Drive        (Rec)
+     -> tape loop (Length, Speed, Inertia, Stop, Wow, Flutter, Age)
+     -> Shears (Jump / Stutter / Reverse / Drop every Cut)
+     -> read at the head -> Tone -> sends to the other fates, and Feedback to itself
+     -> Level, Pan, Mute
+three shared LFOs (Shape, Rate, Drift) + envelopes -> Pos Mod and four mod slots per fate
+sum of fates + Dry -> Width -> Output -> limiter -> tanh ceiling</pre>
+</header>
+
+<h2>Quick start</h2>
+<ol class="steps">
+  <li>Load on a MIDI track and drop a sample on the <b>Source</b> well. You hear it through <b>Dry</b>; the three coloured windows show where each fate is reading.</li>
+  <li>Wait for the loops to come round. Clotho at 7.1 s, then Lachesis, then Atropos cutting Lachesis up. The <b>Loom</b> rings fill as the tapes do.</li>
+  <li>Move Clotho's <b>Speed</b> slowly. Everything already on her tape bends in pitch against what she is recording now.</li>
+  <li>Move Clotho's <b>Position</b> to pick where in the file she spins from, then turn up <b>Pos Mod</b>: LFO 1 now moves it for each pass. Click <b>&gt;&gt;</b> beside her name (or her ring in the Loom) to open her panel.</li>
+  <li>Hit <b>Stop</b> on a fate for a tape stop, release it to spin back up. <b>Inertia</b> in the panel's Tape section sets how long that takes.</li>
+  <li>Set <b>Topology</b> to <b>Ring</b> and turn Dry down: the thread closes on itself and the sample is no longer needed.</li>
+  <li>Press <b>Ananke</b> when you run out of ideas.</li>
+</ol>
+
+<h2>How a fate works</h2>
+<p><b>One head, read then write.</b> The head plays what is already on the tape, which is the last pass, and then records over the same spot. Anything new is heard one loop later. Dry is the direct path.</p>
+<p><b>Speed is relative.</b> Material plays at the pitch it was recorded at, as long as the speed stays the same. Change the speed and every earlier layer shifts against the new one; this is how tape loops transpose. Record at 0.5x and play at 1x: an octave up. Reverse the head and earlier layers play backwards.</p>
+<p><b>Persist</b> is how much of the old tape survives each pass while recording. 100 % with the input off is an endless loop. With Rec off the tape is left alone completely: no decay, no wear. It acts once per pass at any speed.</p>
+
+<h2>Controls</h2>
+<div class="group">Source</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Drop well</td><td>audio file</td><td>Drop a sample here (from Live's browser or the Finder). Shows the waveform, each fate's window shaded in its colour and its read head. The file plays at its own sample rate. The path is saved with the Set.</td></tr>
+<tr><td>Input</td><td>Sample / Live</td><td>Live feeds all three fates from the live input instead of the sample; the Spindle controls dim.</td></tr>
+<tr><td>Source menu</td><td>track</td><td>Where the live input comes from, any track, tapped Post FX. Saved with the device.</td></tr>
+<tr><td>Dry</td><td>-70 to 0 dB</td><td>What each fate is taking in (its source x Intake), straight to the output. -70 is off.</td></tr>
+<tr><td>Quantize</td><td>Free / Semitone / Octave / Just</td><td>Snaps every fate's Speed dial: to semitones, to octaves, or to just ratios (9/8, 6/5, 5/4, 4/3, 3/2, 8/5, 5/3, 15/8 in every octave).</td></tr>
+</tbody></table>
+
+<div class="group">Each fate (Clotho, Lachesis, Atropos)</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Speed</td><td>-4 to +4 x</td><td>Head speed. Negative runs backwards. Pitch and loop period both follow it (a 4 s loop at 0.5x takes 8 s to come round).</td></tr>
+<tr><td>Length</td><td>20 ms - 60 s</td><td>Loop length. Changing it moves the splice point; the pitch stays. Shortening and lengthening again brings the old tape back. Dimmed when Sync is on.</td></tr>
+<tr><td>Persist</td><td>0-100 %</td><td>Old tape kept per pass while recording. 0 replaces, 100 keeps everything.</td></tr>
+<tr><td>Level</td><td>-70 to +6 dB</td><td>Output level of this fate.</td></tr>
+<tr><td>Rec</td><td>toggle</td><td>Records at the head. Off freezes the tape. Dimmed when Key is Gate or Both.</td></tr>
+<tr><td>Stop</td><td>toggle</td><td>Brakes the tape to a standstill over Inertia, and spins it back up when released.</td></tr>
+<tr><td>Mute</td><td>toggle</td><td>Silences this fate at the output only. Its sends keep feeding the others.</td></tr>
+<tr><td>Clear</td><td>button</td><td>Erases the tape (the fate dips for 90 ms).</td></tr>
+<tr><td>Position</td><td>0-100 %</td><td>Where in the file this fate's window starts. The head follows it smoothly: when it falls 20 ms behind, a second head picks up at the new spot and the two crossfade, so the pitch never bends.</td></tr>
+<tr><td>Pos Mod</td><td>-100 to +100 %</td><td>How far the chosen LFO moves Position (+/-50 % of the file at 100 %). Followed the same way as the dial; a fast, deep LFO gets chased in 30 ms grains.</td></tr>
+<tr><td>Pos LFO</td><td>1 / 2 / 3</td><td>Which LFO Pos Mod follows. Defaults to 1 for Clotho, 2 for Lachesis, 3 for Atropos.</td></tr>
+<tr><td>&gt;&gt; / &lt;&lt;</td><td>toggle</td><td>Opens or closes this fate's panel beside the strip. Everything to the right moves over and the device gets wider. Clicking the fate's ring in the Loom does the same.</td></tr>
+</tbody></table>
+
+<div class="group">Panel: Spindle (the fate's source head)</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Window</td><td>10 ms - 120 s</td><td>How much of the file the head loops (clamped to the file). Each loop is a 30 ms crossfade back to the start, shorter for tiny windows.</td></tr>
+<tr><td>Scan</td><td>-2 to +2 x</td><td>The window drifts through the file at this rate. 0 holds it still, 1x moves it at real time. Moving Position starts the drift over from where the dial points.</td></tr>
+<tr><td>Spray</td><td>0-100 %</td><td>At each wrap, the head restarts somewhere random in the window instead of its start.</td></tr>
+<tr><td>Intake</td><td>0-100 %</td><td>How much of the source goes onto this fate's tape.</td></tr>
+</tbody></table>
+
+<div class="group">Panel: Tape</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Inertia</td><td>0-5 s</td><td>Motor slew: the time to change speed by one unit (1x to 0, say). Every speed change goes through it, Stop and Key Pitch included.</td></tr>
+<tr><td>Wow</td><td>0-100 %</td><td>Slow speed drift, up to +/-2 % (two sines near 0.5 and 1.4 Hz).</td></tr>
+<tr><td>Flutter</td><td>0-100 %</td><td>Fast speed wobble, up to +/-0.5 % (near 7 and 12 Hz). Each fate's rates differ slightly, so the three never lock.</td></tr>
+<tr><td>Drive</td><td>0-100 %</td><td>Saturation on the record path, with a bias for even harmonics. Small signals pass at unity, so a loop at Persist 100 % holds its level; loud ones compress.</td></tr>
+<tr><td>Age</td><td>0-100 %</td><td>Wear that builds up pass by pass on the old tape: it gets darker each pass (down to 1.8 kHz per pass at 100 %), gathers hiss and drops out now and then. With Persist high, the loop slowly falls apart.</td></tr>
+<tr><td>Tone</td><td>-100 to +100 %</td><td>Playback tilt around 800 Hz, +/-6 dB. Also colours what this fate sends.</td></tr>
+<tr><td>Pan</td><td>-100 to +100 %</td><td>Balance of this fate at the output.</td></tr>
+<tr><td>Sync</td><td>Free, 1/16 - 16 Bars</td><td>Sets Length from the Set tempo instead of the Length dial. The period is the synced length at 1x.</td></tr>
+<tr><td>Key</td><td>Off / Pitch / Gate / Both</td><td>Pitch: the last MIDI note sets the speed, relative to C3. Gate: records only while a key is held. Both: both.</td></tr>
+</tbody></table>
+
+<div class="group">Panel: Shears (under Spindle)</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Shear</td><td>0-100 %</td><td>Chance of a cut at each Cut of head travel. Cuts fade over 2 ms, recording included; a recording fate keeps re-slicing its own tape, so cuts pile up.</td></tr>
+<tr><td>Mode</td><td>Jump / Stutter / Reverse / Drop / Any</td><td>Jump: to a random point on the loop. Stutter: back one cut, then up to five more repeats. Reverse: the next cut runs backwards. Drop: the next cut is silent. Any: one of the four at random.</td></tr>
+<tr><td>Cut</td><td>1/64 - 1 loop</td><td>Fragment size, as a share of the loop.</td></tr>
+</tbody></table>
+
+<div class="group">Panel: Mod (four rows)</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Source</td><td>menu</td><td>None, LFO 1 / 2 / 3, Env C / L / A (a fate's output level), Velocity, Mod Wheel, Note (two octaves either side of C3 = full scale). Any fate's envelope can drive any fate's rows.</td></tr>
+<tr><td>Target</td><td>menu</td><td>Speed (+/-2 oct), Length (x1/4 to x4), Position (+/-50 %), Window (x1/8 to x8), Scan (+/-2x), Persist, Intake, Drive, Age, Shear (+/-100 %), Level (x0 to x2), Pan, Sends (this fate's outgoing sends and Feedback, x0 to x2). Values at Depth 100 %.</td></tr>
+<tr><td>Depth</td><td>-100 to +100 %</td><td>Amount and direction. Dimmed until the row has a source and a target.</td></tr>
+</tbody></table>
+
+<div class="group">LFOs (shared)</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Shape</td><td>menu</td><td>Sine, Triangle, Saw, Square, S&amp;H, Smooth (gliding random). The bar under it shows the LFO moving.</td></tr>
+<tr><td>Rate</td><td>0.01-20 Hz</td><td>LFO rate.</td></tr>
+<tr><td>Drift</td><td>0-100 %</td><td>Blends the shape toward a smooth random walk at the same rate. 0 is the plain shape, 100 % pure wander.</td></tr>
+</tbody></table>
+
+<div class="group">Thread</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Topology</td><td>Parallel / Chain / Ring / Braid / Custom</td><td>Writes the six cross-sends and zeroes Feedback. Parallel: none. Chain: C to L 70 %, L to A 60 %. Ring: C to L to A to C at 60 %. Braid: all six at 50 %. Editing any send afterwards switches it to Custom.</td></tr>
+<tr><td>Weave</td><td>0-100 %</td><td>Scales all nine.</td></tr>
+<tr><td>Send matrix</td><td>0-100 % each</td><td>Rows are from, columns to. A fate's playback (after Tone, before Level, Pan and Mute) recorded onto another fate's tape.</td></tr>
+<tr><td>Feedback</td><td>the diagonal</td><td>A fate's own playback written back on top of Persist. It colours the loop through Tone and Drive each pass and can push it into its own saturation.</td></tr>
+</tbody></table>
+
+<div class="group">Output</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Width</td><td>0-200 %</td><td>Stereo width of the mix. 0 % is mono.</td></tr>
+<tr><td>Output</td><td>-70 to +6 dB</td><td>Level. A peak limiter, then a tanh ceiling at 0.97.</td></tr>
+<tr><td>Ananke</td><td>button</td><td>Randomizes the Scope for all three fates within useful ranges. It moves the controls, so each change lands in undo.</td></tr>
+<tr><td>Scope</td><td>All / Spindle / Tape / Shears / Thread / Mod</td><td>What Ananke touches. Tape includes Speed, Length and Persist; Mod includes Pos Mod and the LFOs; levels, Rec and the input are never touched.</td></tr>
+<tr><td>Rewind</td><td>button</td><td>Fades every head back to the start of its loop, so the three line up again.</td></tr>
+</tbody></table>
+
+<h2>Notes</h2>
+<div class="notes">
+<h3>Playing</h3>
+<ul>
+  <li>Key Pitch is monophonic: the last note pressed sets the speed of every fate in Pitch mode, gliding over Inertia.</li>
+  <li>Gate records while any key is held. Short notes stamp fragments onto a tape that otherwise just plays.</li>
+  <li>Velocity, Mod Wheel (CC 1) and Note are modulation sources. All Notes Off (CC 123) closes every gate. MIDI never writes a Live parameter, so playing leaves undo and automation alone.</li>
+</ul>
+<h3>Starting points</h3>
+<ul>
+  <li><b>Disintegration</b>: Topology Parallel, Lachesis and Atropos Level -70. Clotho: Length 4 s, Persist 100 %, Age 70 %, Drive 40 %, Scan 0. Once the loop has filled, Intake 0 and let it fall apart.</li>
+  <li><b>Phase</b>: Topology Parallel, Intake 100 % and Scan 0 on all three, the same Position and Window, Lengths 4.00, 4.05 and 4.10 s, all Speeds 1x. After one pass turn Rec off on all three and let them drift apart.</li>
+  <li><b>Closed thread</b>: Topology Ring, Persist 80 % on all three, Drive 50 %, then Clotho's Intake to 0 and Dry off. Nudge one Speed now and then.</li>
+  <li><b>Shredder</b>: Atropos Shear 80 %, Mode Any, Cut 1/16, Persist 90 %; mute Clotho and Lachesis.</li>
+  <li><b>Transposed layers</b>: Clotho Key Pitch, Quantize Just, Persist 85 %, Inertia 0.3 s. Play slow notes while she records: each pass stacks at a new ratio against the last.</li>
+</ul>
+<h3>Displays</h3>
+<p>The <b>Loom</b> draws the three tapes as rings: Clotho outside, Lachesis in the middle, Atropos inside. Each ring is the whole loop; its brightness is the tape's level where the head last passed. The tick is the head, lit while recording; a flash marks a shear. The centre reads the last clicked fate's loop and speed; click a ring to open or close that fate's panel. Each fate's <b>strip well</b>: output level, actual speed, loop length, Rec, Rev or Stop. The <b>Output well</b>: output and input level, limiter reduction, the held or last key (or NaN, if a bad value was caught and reset).</p>
+<h3>Banks (Live Push)</h3>
+<p><b>Clotho</b>, <b>Lachesis</b>, <b>Atropos</b>: Speed, Length, Persist, Level, Pos Mod, Intake, Position, Shear. <b>Thread</b>: the six cross-sends, Weave, Topology. <b>Feedback</b>: the three Feedbacks, Dry, Width, Output, Quantize, Input. <b>LFOs</b>: Rate and Drift of each, two Shapes.</p>
+<h3>Known limits</h3>
+<ul>
+  <li>Each tape is 64 s of stereo audio; at 96 kHz the three take about 150 MB.</li>
+  <li>Live doesn't save a device's width; Moirai reopens its panels as you left them when the Set loads.</li>
+  <li>Sync lines up with the bar only at Speed 1x, and nothing restarts on the downbeat (use Rewind).</li>
+  <li>A ring of sends can feed itself past unity; saturation and the limiter hold it, but it can sit loud. Turn Weave down.</li>
+  <li>Clear only clears one fate; in a ring the others put the sound back. Age adds a little hiss even to silence.</li>
+</ul>
+</div>
+
+<div class="status">
+  <div class="label">STATUS</div>
+  <p>Loads and plays in Live 12. 33 automated offline checks of the DSP (pitch, recording from 0.25x to 4x, Persist per pass, shears, sends and Feedback, Pos Mod, LFO Drift, stability with everything at full, file rates, 96 kHz) and of the scripts, including the panel layout in every open / closed combination. Not yet checked in Live: the panels opening and resizing, CPU at 4x.</p>
+</div>
+</body>
+</html>
