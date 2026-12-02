@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Girardius manual</title>
+<!--FONTS-->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700&family=Alegreya+SC:wght@700&family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&family=Space+Mono:wght@400;700&display=swap">
+<!--/FONTS-->
+<style>
+  :root {
+    --ink: #070B1C; --slate: #141A2E; --bone: #E6E1DB; --bright: #F4F0EA; --lilac: #CDBFDD; --dim: #7D7592;
+    --indigo: #6675FF; --blue: #1E3AFF; --violet: #46345E; --gold: #C3A35F;
+  }
+  @page {
+    size: letter;
+    margin: 43.5pt 50.2pt 54pt 50.2pt;
+    background: var(--ink);
+    @bottom-left { content: "GRIMOIRE / GIRARDIUS / MANUAL"; font: 400 6.6pt "Space Mono", monospace; color: #7D7592; vertical-align: middle; }
+    @bottom-right { content: counter(page); font: 700 7pt "Space Mono", monospace; color: #C3A35F; vertical-align: middle; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--ink); color: var(--bone); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font: 400 10pt/1.47 "Recursive", sans-serif; font-variation-settings: "CASL" 0, "MONO" 0; }
+  header { background: radial-gradient(ellipse 70% 55% at 55% 60%, rgba(90, 107, 255, 0.075), rgba(90, 107, 255, 0) 70%); }
+  .kicker { font: 700 7.4pt "Space Mono", monospace; letter-spacing: 0.32em; color: var(--indigo); text-transform: uppercase; margin: 0; }
+  h1 { font: 700 52pt/1.05 "Alegreya", serif; color: var(--bone); margin: 2pt 0 0; letter-spacing: -0.005em; }
+  .tagline { font-size: 13pt; font-weight: 600; font-variation-settings: "slnt" -15, "CRSV" 1, "CASL" 0; margin: 0 0 9pt; }
+  p { margin: 0 0 6.5pt; }
+  b, strong { color: var(--bright); font-weight: 700; }
+  h2 { font: 700 15pt/1.2 "Alegreya SC", serif; color: var(--bone); margin: 20pt 0 8pt; break-after: avoid; }
+  h3 { font-size: 9.2pt; font-weight: 700; margin: 9pt 0 2pt; break-after: avoid; }
+  pre { font: 400 7.1pt/1.62 "Space Mono", monospace; background: rgba(0, 0, 0, 0.45); border: 0.75pt solid rgba(30, 58, 255, 0.28);
+        border-radius: 2pt; padding: 9pt 11.3pt; margin: 0; white-space: pre; break-inside: avoid; }
+  ol.steps { list-style: none; padding: 0; margin: 0; font-size: 9.4pt; counter-reset: s; }
+  ol.steps li { counter-increment: s; position: relative; padding-left: 20.5pt; margin: 0 0 3.6pt; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0.4pt; top: 1.2pt; width: 13.5pt; height: 13.5pt;
+        border: 0.75pt solid rgba(30, 58, 255, 0.85); border-radius: 1.5pt; font: 700 7.4pt/12pt "Space Mono", monospace;
+        text-align: center; color: var(--bone); }
+  .group { font-size: 8.4pt; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; margin: 12pt 0 4pt; break-after: avoid; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  col.c { width: 117.8pt; } col.r { width: 96.8pt; }
+  th { font: 700 6.4pt "Space Mono", monospace; color: var(--lilac); letter-spacing: 0.12em; text-transform: uppercase; text-align: left;
+       padding: 0 6pt 3pt 0; border-bottom: 0.75pt solid var(--violet); }
+  td { vertical-align: top; padding: 4.2pt 6pt 4.6pt 0; border-bottom: 0.75pt solid var(--violet); font-size: 8.5pt; line-height: 1.5; }
+  td:first-child { font: 700 7.5pt/1.5 "Space Mono", monospace; color: var(--bone); padding-top: 4.4pt; }
+  td:nth-child(2) { font: 400 7pt/1.55 "Space Mono", monospace; color: var(--lilac); padding-top: 4.8pt; }
+  tr { break-inside: avoid; }
+  thead { display: table-header-group; }
+  ul { margin: 0 0 4pt; padding-left: 0; list-style: none; font-size: 9.2pt; }
+  ul li { margin: 0 0 3.2pt; padding-left: 13pt; position: relative; }
+  ul li::before { content: ""; position: absolute; left: 1.6pt; top: 0.62em; width: 3.2pt; height: 3.2pt; border-radius: 50%; background: var(--blue); }
+  .notes p { font-size: 9.2pt; }
+  .status { margin-top: 13pt; background: rgba(0, 0, 0, 0.35); border: 0.75pt solid rgba(30, 58, 255, 0.22); border-radius: 2pt;
+            padding: 8pt 11.3pt 9pt; font-size: 8.8pt; break-inside: avoid; }
+  .status .label { font: 700 6.6pt "Space Mono", monospace; letter-spacing: 0.32em; color: var(--gold); margin-bottom: 2pt; }
+  .status p { margin: 0; }
+</style>
+</head>
+<body>
+<header>
+  <p class="kicker">Instrument / Max for Live</p>
+  <h1>Girardius</h1>
+  <p class="tagline">Huge bells, struck, swung and tolled.</p>
+  <p>Four virtual bells, each a bank of named partials: hum, prime, tierce, quint, nominal and the upper cluster above them. A MIDI note strikes a bell with a clapper, every partial rings at once, and they die away in order. The upper cluster goes first, then the nominal, the quint, the tierce and the prime, and the hum carries the tail.</p>
+  <p>Every partial is a doublet: two modes a few cents apart. A real bell is never perfectly round, so its partials split in two and beat against each other. That beating is the slow warble of a big bell, and Warble sets it. The clapper lands somewhere new each time, so no two strikes of the same bell sound the same.</p>
+  <p>Church bells first; the Profile switch also gives major-third, untuned Russian-style, temple, hand and tubular bells. No samples or impulse responses.</p>
+
+  <h2>Signal path</h2>
+<pre>MIDI -> bell 1-4 -> clapper (Hardness, Velocity) + Clang
+                    -> 12 partials x 2 doublet modes        (Profile, Stretch, Warble)
+                       decay: Decay, Taper    entry: Bloom    levels: Hum ... Upper
+       Swing / Toll -> level, brightness, pitch, re-strike while held
+bells -> pan (Width) -> Distance (air loss, dry level, valley echo)
+      -> Tower (pre-delay, diffusion, 8-line FDN) -> limiter -> tanh ceiling -> out</pre>
+</header>
+
+<h2>Quick start</h2>
+<ol class="steps">
+  <li>Load on a MIDI track and play a low note, C1 to C2. That is a church bell.</li>
+  <li>Raise <b>Decay</b> toward 40 s and <b>Tower</b> to 60 % for the great-bell tail.</li>
+  <li>Turn <b>Warble</b> up to hear the hum beat. <b>Temple</b> and <b>Zvon</b> beat the most.</li>
+  <li>Switch <b>Toll</b> on, set <b>Depth</b> to 60 % and <b>Rate</b> to 0.3 Hz, and hold the note: the bell swings and rings itself.</li>
+  <li>Push <b>Distance</b> to 100 % to hear it from across the valley.</li>
+</ol>
+
+<h2>Controls</h2>
+<div class="group">Bell</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Profile</td><td>Church / Major / Zvon / Temple / Handbell / Tubular</td><td>Which partial table the bells use. See Profiles below.</td></tr>
+<tr><td>Tune</td><td>-36 to +24 st</td><td>Transpose. Bells that are already ringing glide to the new pitch.</td></tr>
+<tr><td>Decay</td><td>0.5-60 s</td><td>Ring time (T60) of the hum. Every other partial decays faster, by its profile.</td></tr>
+<tr><td>Stretch</td><td>+/-100 %</td><td>Bends every partial ratio around the prime. Positive pulls the hum flat and the upper partials sharp: bigger and wronger.</td></tr>
+<tr><td>Warble</td><td>0-100 %</td><td>Doublet split, up to about 14 cents, scaled by the profile. Each bell has its own splits, so the four beat differently.</td></tr>
+</tbody></table>
+
+<div class="group">Partials</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Hum</td><td>0-200 %</td><td>Partial 1, an octave below the strike note on Church and Major. 100 % is the profile's own balance.</td></tr>
+<tr><td>Prime</td><td>0-200 %</td><td>Partial 2: the strike note.</td></tr>
+<tr><td>Tierce</td><td>0-200 %</td><td>Partial 3: the minor third (Church) or major third (Major).</td></tr>
+<tr><td>Quint</td><td>0-200 %</td><td>Partial 4: the fifth. Short-lived on a tuned bell.</td></tr>
+<tr><td>Nominal</td><td>0-200 %</td><td>Partial 5, an octave above the strike note. The loudest part of the strike.</td></tr>
+<tr><td>Upper</td><td>0-200 %</td><td>Partials 6-12 together: the shimmer.</td></tr>
+<tr><td>Taper</td><td>0-100 %</td><td>Shortens the upper partials further: T60 / (1 + Taper x log2(2 x ratio)).</td></tr>
+<tr><td>Bloom</td><td>0-100 %</td><td>Holds the low partials back after a fresh strike. The hum swells in over up to 3 s, the prime and tierce faster; the nominal hits at once.</td></tr>
+</tbody></table>
+
+<div class="group">Strike</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Hardness</td><td>0-100 %</td><td>Clapper contact time, 6 ms down to 0.15 ms. A soft clapper gives mostly hum and prime; a hard one lights up the nominal and upper partials.</td></tr>
+<tr><td>Clang</td><td>0-100 %</td><td>Metallic noise burst at impact, weighted toward the upper partials.</td></tr>
+<tr><td>Velocity</td><td>0-100 %</td><td>How much MIDI velocity matters. At 0 % every hit is full strength.</td></tr>
+<tr><td>Strike</td><td>button</td><td>Rings the last note once at velocity 0.8. No gate, so no toll.</td></tr>
+</tbody></table>
+
+<div class="group">Swing</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Rate</td><td>0.05-2 Hz</td><td>Swing cycles per second. The four bells run at 0.97 / 1.01 / 0.99 / 1.03 x Rate, so they drift apart.</td></tr>
+<tr><td>Depth</td><td>0-100 %</td><td>The bell's mouth turns toward and away from you: level +/-35 %, upper-partial brightness +/-80 %, pitch +/-0.25 %.</td></tr>
+<tr><td>Toll</td><td>toggle</td><td>A held bell is struck again at both ends of every swing: handstroke at 90 % and backstroke at 82 % of the played velocity. Works at Depth 0 too.</td></tr>
+</tbody></table>
+
+<div class="group">Space</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Tower</td><td>0-100 %</td><td>Two allpass diffusers per side into an 8-line feedback delay network. Size 0.6-1.8x, RT60 1.5-23.5 s, darker as it grows.</td></tr>
+<tr><td>Distance</td><td>0-100 %</td><td>How far away you stand: air loss on the direct sound (18 kHz down to about 1.5 kHz), less dry level, more pre-delay, and an echo off the valley at 0.12-0.72 s.</td></tr>
+<tr><td>Width</td><td>0-100 %</td><td>Spreads the four bells and splits each doublet across left and right, so the beating moves.</td></tr>
+<tr><td>Output</td><td>-70 to +6 dB</td><td>Level. A peak limiter, then a tanh ceiling at 0.97.</td></tr>
+</tbody></table>
+
+<h2>Notes</h2>
+<div class="notes">
+<h3>Playing</h3>
+<ul>
+  <li>A note strikes a bell. The same note strikes its own bell again and adds to the ring, like hitting a real bell twice. A new note takes the bell no key is holding that was struck longest ago, else steals the oldest. Four bells sound at once.</li>
+  <li>A ringing bell that gets a new note is choked over 4 ms first, so it never jumps pitch mid-ring. Stolen notes start 4 ms late.</li>
+  <li>Note-off never damps: bells ring out. It only releases the gate that <b>Toll</b> listens to. The <b>sustain pedal</b> (CC 64) keeps released bells gated; <b>All Notes Off</b> (CC 123) drops every gate.</li>
+  <li>MIDI never writes a Live parameter, so playing leaves undo and automation alone.</li>
+</ul>
+<h3>Profiles</h3>
+<ul>
+  <li><b>Church</b>: the minor-third tuned bell. Hum an octave down, minor-third tierce, nominal an octave up.</li>
+  <li><b>Major</b>: tierce raised to a major third, quint pulled flat. Brighter, less mournful.</li>
+  <li><b>Zvon</b>: untuned, Russian-style. Flat hum, no octaves, long dissonant upper ring, wider beating.</li>
+  <li><b>Temple</b>: dark, low partials dominant, very wide slow beating.</li>
+  <li><b>Handbell</b>: fundamental plus a tuned twelfth, sparse partials above.</li>
+  <li><b>Tubular</b>: tube modes. The pitch you hear is a virtual one, an octave below the fourth mode.</li>
+</ul>
+<p>The Partials dials always address partials 1-5 and 6-12. On Church and Major those are literally hum to nominal; on the other profiles they are the lowest five partials and the rest.</p>
+<h3>Displays</h3>
+<p><b>Ring</b> shows the last-struck bell's partials on a log-frequency axis (octave grid, 0.18-20x the strike note), each line as tall as its current level: watch the stages die in order. Below it, a note name and meter for each bell; a lit square marks a held one. <b>Swing</b> draws that bell on its yoke, swinging when Toll or Depth is on and filled by its level.</p>
+<h3>Banks (Live Push)</h3>
+<p><b>Bell</b>: Decay, Warble, Stretch, Tune, Tower, Distance, Hardness, Output. <b>Partials</b>: Hum, Prime, Tierce, Quint, Nominal, Upper, Taper, Bloom. <b>Swing</b>: Clang, Velocity, Rate, Depth, Toll, Profile, Width.</p>
+<h3>Known limits</h3>
+<ul>
+  <li>The partial tables are stylised from published bell measurements, not measured from any one bell or foundry.</li>
+  <li>All four bells share one Profile.</li>
+  <li>No damping: there is no way to mute a bell short of letting it ring out.</li>
+  <li>Swing is a cosine of the swing phase, not acoustics.</li>
+  <li>CPU grows with the number of bells ringing: a full peal is 96 resonant modes. Silent bells cost nothing.</li>
+</ul>
+</div>
+
+<div class="status">
+  <div class="label">STATUS</div>
+  <p>Built and tested offline: 21 automated checks of the DSP (stability at every profile and extreme, partial placement, decay order, Warble, Bloom, Toll timing, choke on retune, 96 kHz) and of the control and display scripts. Not yet loaded in Live: codebox compile, CPU, the face and the sound are unverified.</p>
+</div>
+</body>
+</html>
