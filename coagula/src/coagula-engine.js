@@ -503,7 +503,11 @@ function readVariant(file) {
 function sameParams(a, b) { return Object.keys(DEFAULT_APARAMS).every(k => Number(a[k]) === Number(b[k])); }
 
 function sidecarDir(sample) { return sample + '.coagula'; }
-function cacheRoot() { return path.join(os.homedir(), 'Library', 'Caches', 'Coagula'); }
+function cacheRoot() {
+    if (process.platform === 'win32') return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Coagula');
+    if (process.platform === 'darwin') return path.join(os.homedir(), 'Library', 'Caches', 'Coagula');
+    return path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'Coagula');
+}
 function fallbackDir(fp) { return path.join(cacheRoot(), crypto.createHash('sha1').update(JSON.stringify(fp)).digest('hex').slice(0, 16)); }
 
 function validCache(dir, fp, ap) {
@@ -802,9 +806,11 @@ if (!isMainThread) workerMain();
 
 // ---------------------------------------------------------------- Max glue
 
-// Max hands us either POSIX paths or Max-style "Volume:/path" ones.
+// Max hands us either POSIX paths or Max-style "Volume:/path" ones. On Windows the "volume" is a
+// drive letter ("C:/Users/..."), which Node already accepts as-is.
 function posixPath(p) {
     p = String(p || '').trim();
+    if (process.platform === 'win32') return p.replace(/\\/g, '/');
     const m = /^([^/:]+):(\/.*)$/.exec(p);
     if (!m) return p;
     if (fs.existsSync(m[2])) return m[2];
@@ -819,6 +825,7 @@ function convertedCopy(file) {
     const dir = path.join(cacheRoot(), 'decoded');
     const out = path.join(dir, key + '.wav');
     if (fs.existsSync(out)) return out;
+    if (process.platform !== 'darwin') throw new Error('Only WAV/AIFF supported here: convert the file first');
     fs.mkdirSync(dir, { recursive: true });
     const tmp = out + '.tmp-' + process.pid + '.wav';
     const r = childProcess.spawnSync('/usr/bin/afconvert', ['-f', 'WAVE', '-d', 'LEF32', file, tmp]);
@@ -944,7 +951,7 @@ function startMax(Max) {
             out('panel', 'file', path.basename(file), info.frames / info.sr, info.sr, info.ch);
             const fp = fingerprint(audio, info);
             expectFrames = info.frames; bufferReady = false;
-            out('buf', 'replace', audio);
+            out('buf', 'replace', audio.split(path.sep).join('/'));
             const primary = writable(path.dirname(file)) ? sidecarDir(file) : null, fb = fallbackDir(fp);
             let dir = null, where = null, manifest = null, cached = false;
             if (!force) {
