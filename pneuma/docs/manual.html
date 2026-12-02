@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pneuma manual</title>
+<!--FONTS-->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700&family=Alegreya+SC:wght@700&family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&family=Space+Mono:wght@400;700&display=swap">
+<!--/FONTS-->
+<style>
+  :root {
+    --ink: #070B1C; --slate: #141A2E; --bone: #E6E1DB; --bright: #F4F0EA; --lilac: #CDBFDD; --dim: #7D7592;
+    --indigo: #6675FF; --blue: #1E3AFF; --violet: #46345E; --gold: #C3A35F;
+  }
+  @page {
+    size: letter;
+    margin: 43.5pt 50.2pt 54pt 50.2pt;
+    background: var(--ink);
+    @bottom-left { content: "GRIMOIRE / PNEUMA / MANUAL"; font: 400 6.6pt "Space Mono", monospace; color: #7D7592; vertical-align: middle; }
+    @bottom-right { content: counter(page); font: 700 7pt "Space Mono", monospace; color: #C3A35F; vertical-align: middle; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--ink); color: var(--bone); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font: 400 10pt/1.47 "Recursive", sans-serif; font-variation-settings: "CASL" 0, "MONO" 0; }
+  header { background: radial-gradient(ellipse 70% 55% at 55% 60%, rgba(90, 107, 255, 0.075), rgba(90, 107, 255, 0) 70%); }
+  .kicker { font: 700 7.4pt "Space Mono", monospace; letter-spacing: 0.32em; color: var(--indigo); text-transform: uppercase; margin: 0; }
+  h1 { font: 700 52pt/1.05 "Alegreya", serif; color: var(--bone); margin: 2pt 0 0; letter-spacing: -0.005em; }
+  .tagline { font-size: 13pt; font-weight: 600; font-variation-settings: "slnt" -15, "CRSV" 1, "CASL" 0; margin: 0 0 9pt; }
+  p { margin: 0 0 6.5pt; }
+  b, strong { color: var(--bright); font-weight: 700; }
+  h2 { font: 700 15pt/1.2 "Alegreya SC", serif; color: var(--bone); margin: 20pt 0 8pt; break-after: avoid; }
+  h3 { font-size: 9.2pt; font-weight: 700; margin: 9pt 0 2pt; break-after: avoid; }
+  pre { font: 400 7.1pt/1.62 "Space Mono", monospace; background: rgba(0, 0, 0, 0.45); border: 0.75pt solid rgba(30, 58, 255, 0.28);
+        border-radius: 2pt; padding: 9pt 11.3pt; margin: 0; white-space: pre; break-inside: avoid; }
+  ol.steps { list-style: none; padding: 0; margin: 0; font-size: 9.4pt; counter-reset: s; }
+  ol.steps li { counter-increment: s; position: relative; padding-left: 20.5pt; margin: 0 0 3.6pt; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0.4pt; top: 1.2pt; width: 13.5pt; height: 13.5pt;
+        border: 0.75pt solid rgba(30, 58, 255, 0.85); border-radius: 1.5pt; font: 700 7.4pt/12pt "Space Mono", monospace;
+        text-align: center; color: var(--bone); }
+  .group { font-size: 8.4pt; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; margin: 12pt 0 4pt; break-after: avoid; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  col.c { width: 117.8pt; } col.r { width: 96.8pt; }
+  th { font: 700 6.4pt "Space Mono", monospace; color: var(--lilac); letter-spacing: 0.12em; text-transform: uppercase; text-align: left;
+       padding: 0 6pt 3pt 0; border-bottom: 0.75pt solid var(--violet); }
+  td { vertical-align: top; padding: 4.2pt 6pt 4.6pt 0; border-bottom: 0.75pt solid var(--violet); font-size: 8.5pt; line-height: 1.5; }
+  td:first-child { font: 700 7.5pt/1.5 "Space Mono", monospace; color: var(--bone); padding-top: 4.4pt; }
+  td:nth-child(2) { font: 400 7pt/1.55 "Space Mono", monospace; color: var(--lilac); padding-top: 4.8pt; }
+  tr { break-inside: avoid; }
+  thead { display: table-header-group; }
+  ul { margin: 0 0 4pt; padding-left: 0; list-style: none; font-size: 9.2pt; }
+  ul li { margin: 0 0 3.2pt; padding-left: 13pt; position: relative; }
+  ul li::before { content: ""; position: absolute; left: 1.6pt; top: 0.62em; width: 3.2pt; height: 3.2pt; border-radius: 50%; background: var(--blue); }
+  .notes p { font-size: 9.2pt; }
+  .status { margin-top: 13pt; background: rgba(0, 0, 0, 0.35); border: 0.75pt solid rgba(30, 58, 255, 0.22); border-radius: 2pt;
+            padding: 8pt 11.3pt 9pt; font-size: 8.8pt; break-inside: avoid; }
+  .status .label { font: 700 6.6pt "Space Mono", monospace; letter-spacing: 0.32em; color: var(--gold); margin-bottom: 2pt; }
+  .status p { margin: 0; }
+</style>
+</head>
+<body>
+<header>
+  <p class="kicker">Instrument / Max for Live</p>
+  <h1>Pneuma</h1>
+  <p class="tagline">Atmospheric noise, hiss and breath.</p>
+  <p>Three layers of noise and a room. <b>Air</b> is wind: brown, pink or white noise through a filter that a slow gust keeps pushing around. <b>Hiss</b> is the high end: tape, radio, steam, with flutter and crackle. <b>Breath</b> breathes: an inhale, an exhale and a pause, shaped by three vowel formants, brighter as it gets louder.</p>
+  <p>It makes sound the moment it loads. Air and Hiss run all the time, and Breath breathes on its own, or only while you hold a key. MIDI notes tune four resonators that pull pitched tones out of the noise, from a breathy hum to a whistle through a pipe.</p>
+  <p>No samples or impulse responses: everything is generated.</p>
+
+  <h2>Signal path</h2>
+<pre>Air     brown / pink / white (Color) -> gust-swept low-pass + howl     (Gust, Rate)
+Hiss    white -> high-pass (Tone) -> Flutter        Dust: crackle, random pan
+Breath  inhale / exhale / pause (Mode, Rate, Inhale, Vary)
+        -> 3 formants (Vowel) -> opens with the breath -> Rasp
+sum -> Width -> Resonance: 4 voices on the MIDI notes (Amount, Focus, Tune, Ring)
+    -> Space (pre-delay, diffusion, 8-line FDN, Damp) -> Output -> limiter -> tanh ceiling</pre>
+</header>
+
+<h2>Quick start</h2>
+<ol class="steps">
+  <li>Load on a MIDI track. You hear wind, a little hiss and slow breathing.</li>
+  <li>Turn <b>Gust</b> up and <b>Rate</b> down for long rolling gusts; <b>Color</b> to the left for a darker wind.</li>
+  <li>Raise <b>Dust</b> and <b>Flutter</b> for an old tape or a weak radio.</li>
+  <li>Switch <b>Mode</b> to <b>Keys</b>: now it breathes only while you hold a key, and velocity is how deep.</li>
+  <li>Turn <b>Amount</b> up and hold a chord: each breath and gust sings through four resonators. <b>Focus</b> sharpens them into whistles.</li>
+</ol>
+
+<h2>Controls</h2>
+<div class="group">Air</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Level</td><td>0-100 %</td><td>Air level. Squared law: 70 % is about -6 dB.</td></tr>
+<tr><td>Color</td><td>-100 to +100 %</td><td>Brown (-100 %) through pink (0) to white (+100 %), at the same level.</td></tr>
+<tr><td>Gust</td><td>0-100 %</td><td>How hard the gusts push: the filter cutoff (110 Hz to 16 kHz), a resonant howl, and the level (x0.15 to x2.45). At 0 the wind is steady.</td></tr>
+<tr><td>Rate</td><td>0.02-2 Hz</td><td>How often a new gust comes, give or take half. Gusts are mostly gentle with the odd strong one. Left and right gust on their own.</td></tr>
+</tbody></table>
+
+<div class="group">Hiss</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Level</td><td>0-100 %</td><td>Hiss level. Does not scale Dust.</td></tr>
+<tr><td>Tone</td><td>1-16 kHz</td><td>High-pass corner of the hiss. Low is steam and rain, high is tape.</td></tr>
+<tr><td>Dust</td><td>0-100 %</td><td>Crackle: short noise bursts at random strength and pan, up to 150 a second. Density rises with the square of the dial.</td></tr>
+<tr><td>Flutter</td><td>0-100 %</td><td>Fast irregular wobble on the hiss level, about 6 Hz.</td></tr>
+</tbody></table>
+
+<div class="group">Breath</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Mode</td><td>Auto / Keys</td><td>Auto breathes all the time. Keys breathes while a key or the sustain pedal is held, starting on the note-on; the breath in progress always finishes.</td></tr>
+<tr><td>Breathe</td><td>button</td><td>Starts a breath now (if none is under way), in either mode.</td></tr>
+<tr><td>Level</td><td>0-100 %</td><td>Breath level.</td></tr>
+<tr><td>Rate</td><td>2-40 /min</td><td>Breaths per minute. 15 % of each cycle is a pause.</td></tr>
+<tr><td>Inhale</td><td>15-85 %</td><td>The inhale's share of the breath. The inhale is quieter (55 % of the exhale) and peaks late; the exhale comes fast and trails off.</td></tr>
+<tr><td>Vowel</td><td>0-100 %</td><td>Mouth shape: Oo, Ah, Hh, Ee, Ss across the dial. Every vowel breathes at the same level. The inhale rides 12 % higher.</td></tr>
+<tr><td>Rasp</td><td>0-100 %</td><td>Fast irregular level, about 30 Hz: breath catching in the throat.</td></tr>
+<tr><td>Vary</td><td>0-100 %</td><td>Each breath gets its own length (+/-35 %), depth and vowel. At 0 every breath is the same.</td></tr>
+</tbody></table>
+
+<div class="group">Resonance</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Amount</td><td>0-100 %</td><td>Crossfades from the plain atmosphere to the resonators as they sound. With no notes held nothing changes; at 100 % with notes held, only the pitched wind is left.</td></tr>
+<tr><td>Focus</td><td>0-100 %</td><td>Resonator Q, 3 to 300. Low is a breathy band, high a whistle. The level stays about the same.</td></tr>
+<tr><td>Tune</td><td>-24 to +24 st</td><td>Transposes every resonator.</td></tr>
+<tr><td>Ring</td><td>0.1-10 s</td><td>How long a resonator takes to die away (to -60 dB) after its key is released.</td></tr>
+</tbody></table>
+
+<div class="group">Space</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Space</td><td>0-100 %</td><td>Room size, length (RT60 0.8-12.8 s) and wet level together. An 8-line feedback delay network after a short pre-delay and diffusion.</td></tr>
+<tr><td>Damp</td><td>0-100 %</td><td>Darkens the tail: 14 kHz down to 1.5 kHz.</td></tr>
+<tr><td>Width</td><td>0-100 %</td><td>Stereo width of the three layers before the resonators and the room. 0 % is mono.</td></tr>
+<tr><td>Output</td><td>-70 to +6 dB</td><td>Level. A peak limiter, then a tanh ceiling at 0.97.</td></tr>
+</tbody></table>
+
+<h2>Notes</h2>
+<div class="notes">
+<h3>Playing</h3>
+<ul>
+  <li>Four resonator voices, one per held note. The same note takes its own voice again; a new note takes the voice no key is holding that was used longest ago, else steals the oldest.</li>
+  <li>In Keys mode, the latest note's velocity sets how deep the next breath goes. A note during an inhale or exhale does not restart it, so legato playing keeps one steady breath going.</li>
+  <li>The <b>sustain pedal</b> (CC 64) holds gates, so breathing and resonators carry on after you let go. <b>All Notes Off</b> (CC 123) drops every gate.</li>
+  <li>MIDI never writes a Live parameter, so playing leaves undo and automation alone.</li>
+</ul>
+<h3>Starting points</h3>
+<ul>
+  <li><b>Night wind</b>: Air 90 %, Color -60 %, Gust 90 %, Rate 0.1 Hz, Breath Level 0, Space 60 %.</li>
+  <li><b>Breathing room</b>: Air 35 %, Breath Level 85 %, Rate 9 /min, Space 45 %.</li>
+  <li><b>Tape and dust</b>: Hiss Level 80 %, Tone 3.5 kHz, Flutter 60 %, Dust 55 %, Breath Level 0.</li>
+  <li><b>Wind harp</b>: Air 90 %, Gust 80 %, Amount 85 %, Focus 75 %, Ring 4 s, hold a chord.</li>
+</ul>
+<h3>Displays</h3>
+<p><b>Flow</b> scrolls the last five and a half seconds of the breath (dimmer bars on the inhale, brighter on the exhale) with the gust drawn as a line. Below it, a meter each for Air, Hiss and Breath, then the four resonator voices: note name, a lit square while held, and how much is still ringing. The voices dim when Amount is 0. The <b>breath shape</b> under Mode draws one breath at the current Inhale with a dot where the breath is now; it dims when Keys mode is waiting for a key.</p>
+<h3>Banks (Live Push)</h3>
+<p><b>Air / Hiss</b>: Air Level, Color, Gust, Gust Rate, Hiss Level, Tone, Dust, Flutter. <b>Breath</b>: Level, Rate, Inhale, Vowel, Rasp, Vary, Mode, Output. <b>Res / Space</b>: Amount, Focus, Tune, Ring, Space, Damp, Width, Output.</p>
+<h3>Known limits</h3>
+<ul>
+  <li>Air and Hiss always run; Keys mode only gates the breath. Turn their levels down for a breath-only instrument.</li>
+  <li>The vowels are stylised from textbook formant tables, not measured from a voice. The breath is shaped noise, not a model of airflow.</li>
+  <li>The layers do not talk to each other: the exhale does not push the wind.</li>
+  <li>At high Focus the resonators are loud narrow bands; the limiter holds them, but a lower Output gives it less to do.</li>
+</ul>
+</div>
+
+<div class="status">
+  <div class="label">STATUS</div>
+  <p>Built and tested offline: 25 automated checks of the DSP (level calibration of every layer and vowel, stability at every extreme with four resonators held, Color, Gust, Tone, Dust, breath timing, Keys gating and velocity, formants, resonator pitch and release, Space, 96 kHz) and of the control and display scripts. Not yet loaded in Live: codebox compile, CPU, the face and the sound are unverified.</p>
+</div>
+</body>
+</html>
