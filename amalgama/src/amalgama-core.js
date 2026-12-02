@@ -49,8 +49,24 @@ const DEFAULTS = {
     live: 0, liveRole: 0, liveDepth: 0.5, liveMemory: 10,
     attraction: 0,    // -1..1: + pushes the decks apart in rate while they collide, - makes them seek collisions
     attRange: 1 / 12, // maximum separation, octaves (A at +sep/2, B at -sep/2)
-    attTime: 2        // seconds
+    attTime: 2,       // seconds
+    // instrument layer (depth is bipolar: - drives, each file shaped by the other's spectral envelope)
+    focusA: 0, focusB: 0,     // -1..1: mask contrast exponent 4^focus on cuts, mask times x 8^focus
+    revealA: 1, revealB: 1,   // 0..1: band window low -> high (odd / even staggered, mirrored A / B)
+    srcA: 0, srcB: 0,         // 0 follow (playhead + slide offset), 1 scan (position), 2 array (gen~ only)
+    slideA: 0.5, slideB: 0.5, // follow: cubic offset +-10 s; scan: position (the forecast uses scanA / scanB)
+    scanA: 0.5, scanB: 0.5    // scan position actually in use (gen~ state 665 / 666: slide + clock / keys)
 };
+const DRIVE_FLOOR = 48;    // drive: dB below the other file's loudest band where the floor sits
+
+// Follow offset in file seconds for a Slide value (0.5 = none, cubic, +-10 s).
+function followOffset(slide) { const u = 2 * Math.max(0, Math.min(1, slide)) - 1; return u * u * u * 10; }
+// Reveal amplitude of engine band b (side 0 = A: odd bands trail; side 1 = B: even bands trail).
+function revealAmp(R, b, nb, side) {
+    const ph = (side === 0 ? b % 2 : (b + 1) % 2) * 0.75;
+    return Math.max(0, Math.min(1, (R * (nb + 1.5) - b - ph) / 1.5));
+}
+function revealDb(R, b, nb, side) { return Math.max(-120, 20 * Math.log10(Math.max(1e-12, revealAmp(R, b, nb, side)))); }
 const EDGES32 = bandEdges(MAXB);
 const OVERLAP_SOFT = 0.02; // soft sign on the overlap slope
 const ATT_C_MS = 150, ATT_G_MS = 100, ATT_SEEK_LEAK = 0.2;
@@ -126,6 +142,9 @@ function prepare(st, P, raw, base, E, L) {
         warpRow(raw.rows[i], raw.lts[i], r[i], _w[0], _w[1]);
         toEngineBands(_w[0], nb, E[i]);
         toEngineBands(_w[1], nb, L[i]);
+        // the engine hears the revealed spectrum
+        const R = i === 0 ? P.revealA : P.revealB;
+        if (R !== undefined) for (let b = 0; b < nb; b++) E[i][b] += revealDb(R, b, nb, i);
     }
     return r;
 }
@@ -252,14 +271,31 @@ function tick(st, P, E, avail, ltas, curves, dt, x) {
         st.owner[b] = o;
         for (i = 0; i < 3; i++) x.sb[i][b] = x.act[i][b] ? x.sp[i][b] + (o === i ? H * 0.5 : 0) : NEG;
     }
-    // 5. allocate
-    const dep = P.depth, ld = P.liveDepth, thr = P.threshold;
+    // 5. allocate. Depth is bipolar: + carves, - drives (each file follows the other's spectral envelope:
+    // dB below its loudest active band, floored at -48; inactive bands sit at the floor; live still carves)
+    const dep = Math.max(0, P.depth), dd = Math.max(0, -P.depth), ld = P.liveDepth, thr = P.threshold;
+    const foA = P.focusA || 0, foB = P.focusB || 0, gmA = Math.pow(4, foA), gmB = Math.pow(4, foB);
+    const mcut = Math.max(1e-6, P.maxCut);
+    let mxA = NEG, mxB = NEG;
+    for (b = 0; b < nb; b++) {
+        if (x.act[0][b] && E[0][b] > mxA) mxA = E[0][b];
+        if (x.act[1][b] && E[1][b] > mxB) mxB = E[1][b];
+    }
     for (b = 0; b < nb; b++) {
         const cAB = curveAt(curves, 0, b, nb), cBA = curveAt(curves, 1, b, nb);
         const cLf = curveAt(curves, 2, b, nb), cfL = curveAt(curves, 3, b, nb);
         const aA = x.act[0][b], aB = x.act[1][b], aL = liveOn ? x.act[2][b] : 0;
         let tA = 0, tB = 0, tL = 0;
-        if (P.alloc < 0.5) {
+        if (dd > 0) {
+            const xA = aA ? Math.max(0, x.sb[0][b] - thr) : 0;
+            const xB = aB ? Math.max(0, x.sb[1][b] - thr) : 0;
+            const xL = aL ? Math.max(0, x.sb[2][b] - thr) : 0;
+            const rA = aA ? Math.max(-DRIVE_FLOOR, E[0][b] - mxA) : -DRIVE_FLOOR;
+            const rB = aB ? Math.max(-DRIVE_FLOOR, E[1][b] - mxB) : -DRIVE_FLOOR;
+            tA = (avail[1] ? dd * cBA * rB : 0) - ld * cLf * xL;
+            tB = (avail[0] ? dd * cAB * rA : 0) - ld * cLf * xL;
+            tL = -(ld * cfL * (xA + xB));
+        } else if (P.alloc < 0.5) {
             const xA = aA ? Math.max(0, x.sb[0][b] - thr) : 0;
             const xB = aB ? Math.max(0, x.sb[1][b] - thr) : 0;
             const xL = aL ? Math.max(0, x.sb[2][b] - thr) : 0;
@@ -297,16 +333,22 @@ function tick(st, P, E, avail, ltas, curves, dt, x) {
         if (!avail[0]) tA = 0;
         if (!avail[1]) tB = 0;
         if (!(liveOn && part)) tL = 0;
+        // (Array sources replace tA / tB here in gen~; not modelled: forecast and map show ownership only)
+        // Focus contrast on cuts: u = cut / maxCut -> u^(4^focus)
+        if (tA < 0) tA = -mcut * Math.pow(Math.min(1, -tA / mcut), gmA);
+        if (tB < 0) tB = -mcut * Math.pow(Math.min(1, -tB / mcut), gmB);
         // 6. clamp
         x.t[0][b] = Math.max(-P.maxCut, Math.min(P.maxBoost, tA));
         x.t[1][b] = Math.max(-P.maxCut, Math.min(P.maxBoost, tB));
         x.t[2][b] = Math.max(-P.maxCut, Math.min(P.maxBoost, tL));
     }
-    // 6b. smooth in dB: attack while falling, release while rising
+    // 6b. smooth in dB: attack while falling, release while rising; the files' times scale by 8^focus
     const kAtt = Math.exp(-dt / Math.max(0.1, P.attack)), kRel = Math.exp(-dt / Math.max(0.1, P.release));
+    const kA = [Math.exp(-dt / Math.max(0.1, P.attack * Math.pow(8, foA))), Math.exp(-dt / Math.max(0.1, P.attack * Math.pow(8, foB))), kAtt];
+    const kR = [Math.exp(-dt / Math.max(0.1, P.release * Math.pow(8, foA))), Math.exp(-dt / Math.max(0.1, P.release * Math.pow(8, foB))), kRel];
     for (i = 0; i < 3; i++) for (b = 0; b < nb; b++) {
         const g = st.gsm[i][b], t = x.t[i][b];
-        st.gsm[i][b] = t + (g - t) * (t < g ? kAtt : kRel);
+        st.gsm[i][b] = t + (g - t) * (t < g ? kA[i] : kR[i]);
     }
     // outputs
     let cn = 0, cd = 0, tot = 0, ownA = 0, ownL = 0;
@@ -356,6 +398,15 @@ function readFrame(desc, tSec, loop, out32) {
     return out32;
 }
 
+// Descriptor read time (file seconds) for source i: Scan reads its position (no lookahead), Follow the heard
+// position + lookahead + the Slide offset, Array the heard position + lookahead (mirrors the gen~ read).
+function readTime(P, i, heard, lookS, r, dur) {
+    const src = Math.round((i === 0 ? P.srcA : P.srcB) || 0);
+    if (src === 1) { const sc = i === 0 ? P.scanA : P.scanB; return (sc === undefined ? 0.5 : sc) * dur; }
+    const sl = i === 0 ? P.slideA : P.slideB;
+    return heard + lookS * r + (src === 0 ? followOffset(sl === undefined ? 0.5 : sl) : 0);
+}
+
 // Pack one ribbon column: per band owner (0 none, 1 A, 2 B, 3 L) + 4 * contested + 8 * level (0..15).
 function packColumn(st, x, E, P, nb, out) {
     const H = P.hyst > 0.5 ? Math.max(0.5, P.hystDb) : 1.5;
@@ -400,7 +451,7 @@ function forecast(state, P, src, curves, pos, rate, loop, running, horizon, colM
                 const dur = d.nframes * d.hopMs / 1000;
                 if (!loop[i] && p[i] >= dur) continue;
                 avail[i] = true;
-                readFrame(d, p[i] + lookS * r0[i], loop[i], rows[i]);
+                readFrame(d, readTime(P, i, p[i], lookS, r0[i], dur), loop[i], rows[i]);
                 raw.rows[i] = rows[i]; raw.lts[i] = d.ltas;
             }
             prepare(st, P2, raw, rate, E, L);
@@ -441,13 +492,13 @@ function contentionMap(P, src, curves, posNow, rate, loop, columns, stepMs) {
         const r0 = effectiveRates(st, rate);
         const dtEff = stepS / Math.max(1e-6, r0[0]) * 1000; // wall-clock ms for this step
         const avail = [true, false, false];
-        readFrame(A, tA + lookS * r0[0], true, rows[0]);
+        readFrame(A, readTime(P, 0, tA, lookS, r0[0], durA), true, rows[0]);
         raw.rows[1] = null;
         if (B) {
             let tb = tB;
             if (loop[1]) { tb %= durB; if (tb < 0) tb += durB; avail[1] = true; }
             else avail[1] = tb >= 0 && tb < durB;
-            if (avail[1]) { readFrame(B, tb + lookS * r0[1], loop[1], rows[1]); raw.rows[1] = rows[1]; }
+            if (avail[1]) { readFrame(B, readTime(P, 1, tb, lookS, r0[1], durB), loop[1], rows[1]); raw.rows[1] = rows[1]; }
         }
         prepare(st, P2, raw, rate, E, L);
         tick(st, P2, E, avail, L, curves, dtEff, x);
@@ -470,7 +521,8 @@ function contentionMap(P, src, curves, posNow, rate, loop, columns, stepMs) {
     return out;
 }
 
-const Core = { MAXB, F_LO, F_HI, SCORE_CLAMP, UP_SPREAD, DEFAULTS, EDGES32, erbNum, erbHz, bandEdges, bandCenters, quant, dequant,
+const Core = { MAXB, F_LO, F_HI, SCORE_CLAMP, UP_SPREAD, DEFAULTS, DRIVE_FLOOR, EDGES32, erbNum, erbHz, bandEdges, bandCenters, quant, dequant,
+    followOffset, revealAmp, revealDb, readTime,
     powSum2, newState, cloneState, newScratch, toEngineBands, curveAt, warpRow, effectiveRates, prepare, overlap, attract, tick,
     readFrame, packColumn, forecast, contentionMap };
 if (typeof module !== 'undefined' && module.exports) module.exports = Core;

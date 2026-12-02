@@ -23,21 +23,36 @@ import theme as T  # noqa: E402  shared device theme
 from freeze import freeze  # noqa: E402
 
 VERSION = dict(major=9, minor=0, revision=9, architecture='x64', modernui=1)
-W, H = 1432, 169
+W, H = 1530, 169
 WW, WH = 1100, 700  # Expand window
 B, L, P, SCHEMA, LABELS = [], [], {}, [], []
+# Pages: widgets built while PAGE is 'play' or 'engine' show only on that page (the control script hides /
+# shows them by scripting name); PAGE None = on both. Engine-page widgets start hidden.
+PAGE = None
+PAGES = {'play': [], 'engine': []}
 
 VIEWS = ['amalgama-panel.js', 'amalgama-file.js', 'amalgama-ribbon.js', 'amalgama-plane.js', 'amalgama-trace.js',
-         'amalgama-meters.js', 'amalgama-curves.js', 'amalgama-cmap.js']
+         'amalgama-meters.js', 'amalgama-curves.js', 'amalgama-cmap.js', 'amalgama-side.js', 'amalgama-beacon.js']
 DEPS = ['amalgama-control.js', 'amalgama-routing.js'] + VIEWS + ['amalgama-theme.js', 'amalgama-node.js']
 
-# Sections (x, y, w, h, header) for the background panel; keep in sync with the widget rects below.
-SECTIONS = [[2, 0, 210, 84, 'File A'], [2, 84, 210, 84, 'File B'], [214, 0, 206, 168, 'Transport'],
-            [422, 0, 222, 168, 'Ownership'], [646, 0, 132, 168, 'Prominence'], [780, 0, 280, 168, 'Engine'],
-            [1062, 0, 140, 168, 'Live'], [1204, 0, 92, 168, 'System'], [1298, 0, 132, 168, 'Signals']]
+# Sections (x, y, w, h, header, page) for the background panel; keep in sync with the widget rects below.
+# Play page: File A | Source A | Mod A | File B | Source B | Mod B | Bus | Output (B is A shifted by SIDE_DX).
+# The engine page swaps Source / Mod, the Bus knobs and Output for the policy, live, signals and system
+# sections; files, the ribbon, beacon and Link stay. The Prominence plane lives in the Expand window.
+SIDE_DX = 544
+SECTIONS = [[2, 0, 210, 168, 'File A', None], [2 + SIDE_DX, 0, 210, 168, 'File B', None],
+            [214, 0, 196, 168, 'Source A', 'play'], [412, 0, 132, 168, 'Mod A', 'play'],
+            [214 + SIDE_DX, 0, 196, 168, 'Source B', 'play'], [412 + SIDE_DX, 0, 132, 168, 'Mod B', 'play'],
+            [1090, 0, 360, 168, 'Bus', 'play'], [1452, 0, 76, 168, 'Output', 'play'],
+            [214, 0, 330, 168, 'Engine', 'engine'], [758, 0, 140, 168, 'Live', 'engine'], [900, 0, 132, 168, 'Signals', 'engine'],
+            [1090, 0, 228, 168, 'Ownership', 'engine'], [1320, 0, 92, 168, 'System', 'engine']]
 
 
 def box(id, cls, rect, **kw):
+    if kw.get('presentation') and PAGE:
+        PAGES[PAGE].append(id)
+        if PAGE == 'engine':
+            kw['hidden'] = 1
     B.append({'box': dict(id=id, maxclass=cls, patching_rect=rect, **kw)})
     return id
 
@@ -100,13 +115,21 @@ def parameter(key, long, short, lo, hi, init, rect, cls='live.dial', unit=1, pty
 def tiny(key, long, name, lo, hi, init, x, y, **kw):
     """Live's tiny dial (fixed size, value beside the knob); the panel draws its name above it."""
     parameter(key, long, name, lo, hi, init, [x, y, 60, 26], appearance=1, showname=0, shownumber=1, **kw)
-    LABELS.append([x + 2, y - 3, name])
+    LABELS.append([x + 2, y - 3, name, PAGE])
 
 
 def tab(key, long, short, items, init, rect, lines=None, **kw):
     n = len(items) if lines is None else lines
     parameter(key, long, short, 0, len(items) - 1, init, rect, cls='live.tab', enum=items, mode=0,
               num_lines_presentation=n, num_lines_patching=n, **T.tab(), **kw)
+
+
+def menu(key, long, short, items, init, rect, **kw):
+    parameter(key, long, short, 0, len(items) - 1, init, rect, cls='live.menu', enum=items, **T.menu(), **kw)
+
+
+def label(x, y, text):
+    LABELS.append([x, y, text, PAGE])
 
 
 def toggle(key, long, text, rect, init=0, **kw):
@@ -224,88 +247,130 @@ def build():
         saved_object_attributes=dict(filename='amalgama-control.js', parameter_enable=0))
     wire('control', 'panel', 4)
 
-    # ---- Files (2..212): live.drop under a click-through status display, Load / Reanalyze
-    for s, y0 in (('A', 0), ('B', 84)):
+    # ---- Sides: X(x, w) maps an A-side rect to the side's rect (B = A shifted right by SIDE_DX)
+    global PAGE
+    for s in ('A', 'B'):
+        X = (lambda x, w: x) if s == 'A' else (lambda x, w: x + SIDE_DX)
+        PAGE = None
+        # File (persistent): live.drop under a click-through status display, Load / Reanalyze, transport dials
         x, y = spot()
         box('drop' + s, 'live.drop', [x, y, 196, 38], varname='drop' + s, presentation=1,
-            presentation_rect=[10, y0 + 18, 196, 38], numinlets=1, numoutlets=2, outlettype=['', ''], decodemode=0,
+            presentation_rect=[X(10, 196), 18, 196, 38], numinlets=1, numoutlets=2, outlettype=['', ''], decodemode=0,
             legend='', parameter_enable=1,
             saved_attribute_attributes={'valueof': dict(parameter_longname='File ' + s, parameter_shortname='File ' + s,
                                                          parameter_invisible=1)})
         P['drop' + s] = ['File ' + s, 'File ' + s, 0]
         obj('p-drop' + s, 'prepend drop' + s, x, y + 50, w=110); wire('drop' + s, 'p-drop' + s); wire('p-drop' + s, 'control')
-        jsui('file' + s, 'amalgama-file.js', [10, y0 + 18, 196, 38], args=[s])
-        button('load' + s, 'Load…', [10, y0 + 60, 64, 18])
-        button('reanalyze' + s, 'Reanalyze', [78, y0 + 60, 70, 18])
+        jsui('file' + s, 'amalgama-file.js', [X(10, 196), 18, 196, 38], args=[s])
+        button('load' + s, 'Load…', [X(10, 64), 60, 64, 18])
+        button('reanalyze' + s, 'Reanalyze', [X(78, 70), 60, 70, 18])
+        if s == 'A':
+            toggle('page', 'Engine Page', 'Engine', [X(152, 54), 60, 54, 18], invisible=True)
+        else:
+            button('expand', 'Expand', [X(152, 54), 60, 54, 18])
         stored_blob('path' + s, 'File ' + s + ' Path', 'Path ' + s)
-    # ---- Transport (214..420)
-    for s, x in (('A', 222), ('B', 288)):
-        tiny('rate' + s, 'Rate ' + s, 'Rate ' + s, 0.25, 4, 1, x, 28, units='%.2fx', exponent=2.32,
-             gen='p_rate' + s, node='rate' + s)
-        tiny('start' + s, 'Start ' + s + ' %', 'Start ' + s, 0, 100, 0, x, 62, unit=5)
-        tiny('gain' + s, 'Gain ' + s + ' dB', 'Gain ' + s, -70, 6, 0, x, 96, unit=4, gen='p_gain' + s)
-        toggle('loop' + s, 'Loop ' + s, 'Loop ' + s, [x, 128, 60, 16], init=1, gen='p_loop' + s, node='loop' + s)
-        toggle('solo' + s, 'Solo ' + s, 'Solo ' + s, [x, 146, 60, 16], gen='p_solo' + s)
-    toggle('follow', 'Follow Transport', 'Follow', [354, 20, 58, 16], init=1)
-    toggle('play', 'Play', 'Play', [354, 38, 58, 16])
-    # Attraction: contention drives a temporary detune between the decks (- seeks collisions)
-    tiny('attraction', 'Attraction %', 'Attract', -100, 100, 0, 354, 66, unit=5, gen='p_attraction', node='attraction',
+        tiny('rate' + s, 'Rate ' + s, 'Rate ' + s, 0.25, 4, 1, X(10, 60), 98,
+             units='%.2fx', exponent=2.32, gen='p_rate' + s, node='rateA' if s == 'A' else None)
+        tiny('start' + s, 'Start ' + s + ' %', 'Start ' + s, 0, 100, 0, X(74, 60), 98, unit=5)
+        tiny('gain' + s, 'Gain ' + s + ' dB', 'Gain ' + s, -70, 6, 0, X(138, 60), 98, unit=4, gen='p_gain' + s)
+        toggle('loop' + s, 'Loop ' + s, 'Loop', [X(10, 60), 134, 60, 16], init=1, gen='p_loop' + s, node='loop' + s)
+        toggle('solo' + s, 'Solo ' + s, 'Solo', [X(74, 60), 134, 60, 16], gen='p_solo' + s)
+        PAGE = 'play'
+        # Source: where the file's descriptors come from (Follow / Scan / Array), Slide / Focus / Reveal,
+        # array slot, clock, capture / step, position + array status
+        tab('src' + s, 'Source ' + s, 'Source', ['Follow', 'Scan', 'Array'], 0, [X(222, 180), 20, 180, 16], lines=1,
+            gen='p_src' + s, node='src' + s)
+        tiny('slide' + s, 'Slide ' + s + ' %', 'Slide', 0, 100, 50, X(222, 60), 54, unit=5, gen='p_slide' + s,
+             node='slide' + s, scale=0.01)
+        tiny('focus' + s, 'Focus ' + s + ' %', 'Focus', -100, 100, 0, X(286, 60), 54, unit=5, gen='p_focus' + s,
+             node='focus' + s, scale=0.01)
+        tiny('reveal' + s, 'Reveal ' + s + ' %', 'Reveal', 0, 100, 100, X(350, 60), 54, unit=5, gen='p_reveal' + s,
+             node='reveal' + s, scale=0.01)
+        tiny('slot' + s, 'Array Slot ' + s, 'Slot', 1, 16, 1, X(222, 60), 96, unit=0, ptype=1, gen='p_slot' + s)
+        menu('clock' + s, 'Clock ' + s, 'Clock', ['Off', 'Notes', 'Keys', '1/32', '1/16', '1/8', '1/4', '1/2', '1 Bar'], 0,
+             [X(286, 116), 98, 116, 16])
+        label(X(286, 116) + 2, 95, 'Clock')
+        button('capture' + s, 'Capture', [X(222, 56), 130, 56, 16])
+        button('step' + s, 'Step', [X(282, 56), 130, 56, 16])
+        jsui('side' + s, 'amalgama-side.js', [X(222, 180), 150, 180, 14], args=[s, 'pos'])
+        # Mod: one source per side into Slide / Focus / Reveal
+        menu('mod' + s, 'Mod ' + s, 'Mod', ['Off', 'Env', 'Contention', 'S&H', 'Smooth', 'Tri', 'Ramp'], 0,
+             [X(420, 116), 20, 116, 16], gen='p_mod' + s)
+        tiny('mrate' + s, 'Mod Rate ' + s + ' Hz', 'Rate', 0.02, 20, 0.5, X(420, 60), 54, units='%.2f Hz', exponent=3,
+             gen='p_mrate' + s)
+        tiny('msl' + s, 'Mod to Slide ' + s + ' %', '> Slide', -100, 100, 0, X(484, 60), 54, unit=5, gen='p_msl' + s, scale=0.01)
+        tiny('mfo' + s, 'Mod to Focus ' + s + ' %', '> Focus', -100, 100, 0, X(420, 60), 96, unit=5, gen='p_mfo' + s, scale=0.01)
+        tiny('mrv' + s, 'Mod to Reveal ' + s + ' %', '> Reveal', -100, 100, 0, X(484, 60), 96, unit=5, gen='p_mrv' + s, scale=0.01)
+        jsui('modm' + s, 'amalgama-side.js', [X(420, 116), 134, 116, 14], args=[s, 'mod'])
+    # ---- Bus. Ownership views + Link are on both pages; the knobs are play-page only.
+    PAGE = None
+    jsui('ribbon', 'amalgama-ribbon.js', [1098, 20, 214, 96])
+    jsui('trace', 'amalgama-trace.js', [1098, 118, 214, 14])
+    jsui('beacon', 'amalgama-beacon.js', [1098, 136, 104, 28])
+    tab('link', 'Link', 'Link', ['Off', 'Link', 'Just'], 0, [1206, 136, 106, 16], lines=1)
+    PAGE = 'play'
+    tiny('depth', 'Depth %', 'Depth', -100, 100, 60, 1322, 28, unit=5, gen='p_depth', node='depth', scale=0.01)
+    tiny('busA', 'Bus A %', 'Bus A', 0, 100, 0, 1322, 62, unit=5, gen='p_busA', scale=0.01)
+    tiny('busB', 'Bus B %', 'Bus B', 0, 100, 0, 1322, 96, unit=5, gen='p_busB', scale=0.01)
+    tiny('busTone', 'Bus Tone Hz', 'Tone', 20, 20000, 2000, 1322, 130, unit=3, exponent=4, gen='p_busTone')
+    tiny('attraction', 'Attraction %', 'Attract', -100, 100, 0, 1386, 28, unit=5, gen='p_attraction', node='attraction',
          scale=0.01)
-    tiny('attractRange', 'Attraction Range st', 'Range', 0, 12, 3, 354, 100, units='%.1f st', gen='p_attRange',
+    tiny('attractRange', 'Attraction Range st', 'Range', 0, 12, 3, 1386, 62, units='%.1f st', gen='p_attRange',
          node='attRange', scale=1 / 12)
-    tiny('attractTime', 'Attraction Time s', 'Time', 0.1, 20, 2, 354, 134, units='%.1f s', exponent=2, gen='p_attTime',
+    tiny('attractTime', 'Attraction Time s', 'Time', 0.1, 20, 2, 1386, 96, units='%.1f s', exponent=2, gen='p_attTime',
          node='attTime')
-    # ---- Ownership (422..644) and Prominence (646..778)
-    jsui('ribbon', 'amalgama-ribbon.js', [430, 20, 206, 120])
-    jsui('trace', 'amalgama-trace.js', [430, 144, 206, 18])
-    jsui('plane', 'amalgama-plane.js', [652, 20, 120, 120], ignoreclick=0, outs=1)
-    wire('plane', 'control')
-    button('expand', 'Expand', [652, 146, 120, 18])
-    # ---- Engine (780..1060)
-    tab('mode', 'Score Mode', 'Mode', ['Prominence', 'Absolute'], 0, [788, 20, 70, 34], gen='p_mode', node='mode')
-    tab('alloc', 'Allocation', 'Alloc', ['Open', 'Closed'], 0, [788, 58, 70, 34], gen='p_alloc', node='alloc')
-    toggle('spread', 'Spread', 'Spread', [788, 96, 70, 16], init=1, gen='p_spread', node='spread')
-    toggle('hyst', 'Hysteresis', 'Hysteresis', [788, 114, 70, 16], init=1, gen='p_hyst', node='hyst')
-    toggle('look', 'Lookahead', 'Lookahead', [788, 132, 70, 16], init=1, gen='p_look', node='look')
-    toggle('mirror', 'Mirror Curves', 'Mirror', [788, 150, 70, 16], init=1)
-    tiny('depth', 'Depth %', 'Depth', 0, 100, 60, 866, 28, unit=5, gen='p_depth', node='depth', scale=0.01)
-    tiny('maxCut', 'Max Cut dB', 'Max Cut', 0, 48, 24, 866, 62, unit=4, gen='p_maxCut', node='maxCut')
-    tiny('maxBoost', 'Max Boost dB', 'Max Boost', 0, 6, 3, 866, 96, unit=4, gen='p_maxBoost', node='maxBoost')
-    tiny('floor', 'Floor dBFS', 'Floor', -90, -30, -70, 866, 130, unit=4, gen='p_floor', node='floor')
-    tiny('threshold', 'Threshold dB', 'Threshold', -12, 24, 0, 930, 28, unit=4, gen='p_threshold', node='threshold')
-    tiny('beta', 'Beta per dB', 'Beta', 0.05, 4, 0.5, 930, 62, unit=1, exponent=2, gen='p_beta', node='beta')
-    tiny('attack', 'Attack ms', 'Attack', 1, 100, 10, 930, 96, unit=2, exponent=2.5, gen='p_attack', node='attack')
-    tiny('release', 'Release ms', 'Release', 20, 3000, 300, 930, 130, unit=2, exponent=3, gen='p_release', node='release')
-    tiny('spreadSlope', 'Spread Slope dB per band', 'Slope', 3, 24, 9, 994, 28, units='%.1f dB/b', gen='p_sigma', node='sigma')
-    tiny('hystDb', 'Hysteresis dB', 'Hyst', 0, 12, 3, 994, 62, unit=4, gen='p_hystDb', node='hystDb')
-    tiny('holdMs', 'Hold ms', 'Hold', 0, 500, 60, 994, 96, unit=2, gen='p_holdMs', node='holdMs')
-    tiny('lookMs', 'Lookahead ms', 'Look', 0, 200, 40, 994, 130, unit=2, gen='p_lookMs', node='lookMs')
-    # ---- Live (1062..1202)
-    toggle('live', 'Live Input', 'Live In', [1070, 20, 60, 16], gen='p_live', node='live')
-    tab('liveRole', 'Live Role', 'Role', ['Masker', 'Participant'], 0, [1070, 40, 60, 34], gen='p_liveRole', node='liveRole')
-    tiny('liveDepth', 'Live Depth %', 'Depth', 0, 100, 50, 1070, 96, unit=5, gen='p_liveDepth', node='liveDepth', scale=0.01)
-    tiny('liveDry', 'Live Dry dB', 'Dry', -70, 0, 0, 1070, 130, unit=4, gen='p_liveDry')
-    tiny('liveMemory', 'Live Memory s', 'Memory', 1, 60, 10, 1136, 28, units='%.0f s', exponent=2, gen='p_liveMemory',
+    # ---- Output
+    tiny('pan', 'Pan %', 'Pan', 0, 100, 0, 1460, 28, unit=5, gen='p_pan', scale=0.01)
+    tiny('resid', 'Out Removed %', 'Out', 0, 100, 0, 1460, 62, unit=5, gen='p_resid', scale=0.01)
+    toggle('follow', 'Follow Transport', 'Follow', [1460, 100, 60, 16], init=1)
+    toggle('play', 'Play', 'Play', [1460, 118, 60, 16])
+
+    # ---- Engine page
+    PAGE = 'engine'
+    tab('mode', 'Score Mode', 'Mode', ['Prominence', 'Absolute'], 0, [222, 20, 70, 34], gen='p_mode', node='mode')
+    tab('alloc', 'Allocation', 'Alloc', ['Open', 'Closed'], 0, [222, 58, 70, 34], gen='p_alloc', node='alloc')
+    toggle('spread', 'Spread', 'Spread', [222, 96, 70, 16], init=1, gen='p_spread', node='spread')
+    toggle('hyst', 'Hysteresis', 'Hysteresis', [222, 114, 70, 16], init=1, gen='p_hyst', node='hyst')
+    toggle('look', 'Lookahead', 'Lookahead', [222, 132, 70, 16], init=1, gen='p_look', node='look')
+    toggle('mirror', 'Mirror Curves', 'Mirror', [222, 150, 70, 16], init=1)
+    tiny('maxCut', 'Max Cut dB', 'Max Cut', 0, 48, 24, 300, 28, unit=4, gen='p_maxCut', node='maxCut')
+    tiny('maxBoost', 'Max Boost dB', 'Max Boost', 0, 6, 3, 300, 62, unit=4, gen='p_maxBoost', node='maxBoost')
+    tiny('floor', 'Floor dBFS', 'Floor', -90, -30, -70, 300, 96, unit=4, gen='p_floor', node='floor')
+    tiny('threshold', 'Threshold dB', 'Threshold', -12, 24, 0, 300, 130, unit=4, gen='p_threshold', node='threshold')
+    tiny('beta', 'Beta per dB', 'Beta', 0.05, 4, 0.5, 364, 28, unit=1, exponent=2, gen='p_beta', node='beta')
+    tiny('attack', 'Attack ms', 'Attack', 1, 100, 10, 364, 62, unit=2, exponent=2.5, gen='p_attack', node='attack')
+    tiny('release', 'Release ms', 'Release', 20, 3000, 300, 364, 96, unit=2, exponent=3, gen='p_release', node='release')
+    tiny('spreadSlope', 'Spread Slope dB per band', 'Slope', 3, 24, 9, 364, 130, units='%.1f dB/b', gen='p_sigma', node='sigma')
+    tiny('hystDb', 'Hysteresis dB', 'Hyst', 0, 12, 3, 428, 28, unit=4, gen='p_hystDb', node='hystDb')
+    tiny('holdMs', 'Hold ms', 'Hold', 0, 500, 60, 428, 62, unit=2, gen='p_holdMs', node='holdMs')
+    tiny('lookMs', 'Lookahead ms', 'Look', 0, 200, 40, 428, 96, unit=2, gen='p_lookMs', node='lookMs')
+    # Live (758..898)
+    toggle('live', 'Live Input', 'Live In', [766, 20, 60, 16], gen='p_live', node='live')
+    tab('liveRole', 'Live Role', 'Role', ['Masker', 'Participant'], 0, [766, 40, 60, 34], gen='p_liveRole', node='liveRole')
+    tiny('liveDepth', 'Live Depth %', 'Depth', 0, 100, 50, 766, 96, unit=5, gen='p_liveDepth', node='liveDepth', scale=0.01)
+    tiny('liveDry', 'Live Dry dB', 'Dry', -70, 0, 0, 766, 130, unit=4, gen='p_liveDry')
+    tiny('liveMemory', 'Live Memory s', 'Memory', 1, 60, 10, 832, 28, units='%.0f s', exponent=2, gen='p_liveMemory',
          node='liveMemory')
     # Source: the live input's routing (Live API DeviceIO, saved with the device; not a parameter)
     box('liveSource', 'umenu', [1100, 250, 120, 22], varname='liveSource', presentation=1,
-        presentation_rect=[1136, 130, 62, 16], numinlets=1, numoutlets=3, outlettype=['int', '', ''],
+        presentation_rect=[832, 130, 62, 16], numinlets=1, numoutlets=3, outlettype=['int', '', ''],
         items=['No Input'], parameter_enable=0, **T.umenu())
-    LABELS.append([1138, 127, 'Source'])
-    # ---- System (1204..1296): not automatable (they rebuild or reload)
-    tab('xover', 'Crossover', 'Xover', ['LR', 'FFT'], 0, [1212, 26, 76, 16], lines=1, invisible=True, gen='p_xover')
-    tab('engineBands', 'Engine Bands', 'Bands', ['16', '32'], 1, [1212, 58, 76, 16], lines=1, gen='p_nb', node='nb',
-        mapv=[16, 32])
-    tab('stream', 'Playback Memory', 'Playback', ['Auto', 'RAM', 'Disk'], 0, [1212, 90, 76, 16], lines=1, invisible=True)
-    toggle('mono', 'Mono Files', 'Mono', [1212, 110, 76, 16], invisible=True)
-    LABELS.extend([[1214, 23, 'Crossover'], [1214, 55, 'Bands'], [1214, 87, 'Playback']])
-    # ---- Signals (1298..1430): meters + Map / unmap per control output
-    jsui('meters', 'amalgama-meters.js', [1306, 20, 122, 140])
+    label(834, 127, 'Source')
+    # Signals (900..1032): meters + Map / unmap per control output
+    jsui('meters', 'amalgama-meters.js', [908, 20, 122, 140])
     wire('control', 'meters', 5)
     for i in range(4):
         y = 20 + i * 34
-        button(f'map{i + 1}', 'Map', [1374, y, 34, 16])
-        button(f'unmap{i + 1}', '×', [1410, y, 16, 16])
+        button(f'map{i + 1}', 'Map', [976, y, 34, 16])
+        button(f'unmap{i + 1}', '×', [1012, y, 16, 16])
+    # System (1320..1412): not automatable (they rebuild or reload)
+    tab('xover', 'Crossover', 'Xover', ['LR', 'FFT'], 0, [1328, 26, 76, 16], lines=1, invisible=True, gen='p_xover')
+    tab('engineBands', 'Engine Bands', 'Bands', ['16', '32'], 1, [1328, 58, 76, 16], lines=1, gen='p_nb', node='nb',
+        mapv=[16, 32])
+    tab('stream', 'Playback Memory', 'Playback', ['Auto', 'RAM', 'Disk'], 0, [1328, 90, 76, 16], lines=1, invisible=True)
+    toggle('mono', 'Mono Files', 'Mono', [1328, 110, 76, 16], invisible=True)
+    label(1330, 23, 'Crossover'); label(1330, 55, 'Bands'); label(1330, 87, 'Playback')
+    PAGE = None
 
     # ---- hidden state: curves (pattr blob), Map targets (pattr blob)
     stored_blob('curvestore', 'Influence Curves', 'Curves')
@@ -342,6 +407,21 @@ def build():
         wire('done-' + name, 'control')
         obj('bind-' + name, f'loadmess {name} ---{name}', x, 370, w=140)
         wire('bind-' + name, 'dsp')
+    # capture arrays (16 slots x 32800 samples per side), read from / written to Application Support
+    for i, s in enumerate('AB'):
+        obj('arr' + s, f'buffer~ ---arr{s} @samps 524800', 1400 + i * 200, 300, ni=1, no=2, varname='arr' + s, w=190)
+        obj('bind-arr' + s, f'loadmess arr{s} ---arr{s}', 1400 + i * 200, 270, w=160)
+        wire('bind-arr' + s, 'dsp')
+        # sync clocks (tempo-relative metros run with Live's transport)
+        obj('met' + s, 'metro 16n @active 0', 200 + i * 160, 700, ni=2, no=1, varname='met' + s, w=130)
+        msg('clk-' + s, 'clock ' + s, 200 + i * 160, 730)
+        wire('met' + s, 'clk-' + s)
+        wire('clk-' + s, 'control')
+    # MIDI notes: Notes clock steps, Keys picks positions
+    obj('midiin', 'midiin', 200, 780, ni=1, no=1, w=60)
+    obj('midiparse', 'midiparse', 200, 810, ni=1, no=8, w=80)
+    obj('p-note', 'prepend note', 200, 840, w=100)
+    wire('midiin', 'midiparse'); wire('midiparse', 'p-note'); wire('p-note', 'control')
     obj('curvesbuf', 'buffer~ ---curves @samps 128', 1400, 400, ni=1, no=2, w=170)
     obj('statebuf', 'buffer~ ---state @samps 1024', 1400, 460, ni=1, no=2, w=170)
     obj('bind-curves', 'loadmess curves ---curves', 1400, 370, w=150); wire('bind-curves', 'dsp')
@@ -372,14 +452,14 @@ def build():
     wire('control', 'viewroute', 2)
     wire('viewroute', 'fileA', 0)
     wire('viewroute', 'fileB', 1)
-    for v in ['ribbon', 'plane', 'trace', 'fileA', 'fileB']:
+    for v in ['ribbon', 'trace', 'fileA', 'fileB', 'sideA', 'sideB', 'modmA', 'modmB', 'beacon']:
         wire('viewroute', v, 2)
     obj('meters-state', 'loadmess statebuf ---state', 1580, 560, w=160)
     wire('meters-state', 'meters')
     obj('clock', 'qmetro 33 @active 1', 600, 640, ni=2, no=1, w=120)
     msg('tick', 'tick', 600, 670)
     wire('clock', 'tick')
-    for v in ['ribbon', 'plane', 'trace', 'fileA', 'fileB', 'meters']:
+    for v in ['ribbon', 'trace', 'fileA', 'fileB', 'meters', 'sideA', 'sideB', 'modmA', 'modmB', 'beacon']:
         wire('tick', v)
 
     # ---- Expand window
@@ -397,16 +477,20 @@ def build():
     msg('init', 'init', 200, 290)
     wire('thisdevice', 'init'); wire('init', 'control'); wire('init', 'routing')
 
-    P['parameterbanks'] = {
-        '0': dict(index=0, name='Engine', parameters=['depth', 'threshold', 'beta', 'maxCut', 'maxBoost', 'floor', 'attack', 'release']),
-        '1': dict(index=1, name='Shape', parameters=['spreadSlope', 'hystDb', 'holdMs', 'lookMs', 'mode', 'alloc', 'spread', 'hyst']),
-        '2': dict(index=2, name='Files', parameters=['rateA', 'rateB', 'startA', 'startB', 'gainA', 'gainB', 'loopA', 'loopB']),
-        '3': dict(index=3, name='Live', parameters=['live', 'liveRole', 'liveDepth', 'liveMemory', 'liveDry', 'look', 'mirror', 'follow']),
-        '4': dict(index=4, name='More', parameters=['attraction', 'attractRange', 'attractTime', 'soloA', 'soloB', 'play', 'engineBands', '-'])}
+    banks = [('Bus', ['depth', 'pan', 'resid', 'attraction', 'attractRange', 'attractTime', 'busA', 'busB']),
+             ('Source A', ['srcA', 'slideA', 'focusA', 'revealA', 'slotA', 'clockA', 'rateA', 'gainA']),
+             ('Source B', ['srcB', 'slideB', 'focusB', 'revealB', 'slotB', 'clockB', 'rateB', 'gainB']),
+             ('Mod A', ['modA', 'mrateA', 'mslA', 'mfoA', 'mrvA', 'startA', 'loopA', 'soloA']),
+             ('Mod B', ['modB', 'mrateB', 'mslB', 'mfoB', 'mrvB', 'startB', 'loopB', 'soloB']),
+             ('Engine', ['threshold', 'beta', 'maxCut', 'maxBoost', 'floor', 'attack', 'release', 'busTone']),
+             ('Shape', ['spreadSlope', 'hystDb', 'holdMs', 'lookMs', 'mode', 'alloc', 'spread', 'hyst']),
+             ('Live', ['live', 'liveRole', 'liveDepth', 'liveMemory', 'liveDry', 'look', 'mirror', 'follow']),
+             ('More', ['link', 'play', 'engineBands', '-', '-', '-', '-', '-'])]
+    P['parameterbanks'] = {str(i): dict(index=i, name=n, parameters=ps) for i, (n, ps) in enumerate(banks)}
     P['inherited_shortname'] = 1
 
-    layout = dict(sections=SECTIONS, labels=LABELS, keys=[[44, 4, 'A'], [44, 88, 'B']],
-                  readouts=dict(latency=[1212, 140], ram=[1212, 156], feedback=[1136, 72]))
+    layout = dict(sections=SECTIONS, labels=LABELS, keys=[[46, 4, 'A'], [46 + SIDE_DX, 4, 'B']],
+                  readouts=dict(latency=[1328, 140], ram=[1328, 156], feedback=[832, 72]), pages=PAGES)
 
     boxes = B[1:] + B[:1]  # background panel last so it draws behind everything
     patch = dict(fileversion=1, appversion=VERSION, classnamespace='box', rect=[60, 80, 1600, 1000],
@@ -418,7 +502,8 @@ def build():
     control = (ROOT / 'src/amalgama-control.js').read_text()
     control = (control.replace("'__BUILD__'", repr(build_id))
                .replace('ENGINE_SIZE = 0;', f'ENGINE_SIZE = {len(bundle)};')
-               .replace('/*__SCHEMA__*/[]', json.dumps(SCHEMA, separators=(',', ':'))))
+               .replace('/*__SCHEMA__*/[]', json.dumps(SCHEMA, separators=(',', ':')))
+               .replace('/*__PAGES__*/null', json.dumps(PAGES, separators=(',', ':'))))
     (DEST / 'amalgama-control.js').write_text(control)
     panel = (ROOT / 'src/amalgama-panel.js').read_text().replace('/*__LAYOUT__*/null', json.dumps(layout, separators=(',', ':')))
     (DEST / 'amalgama-panel.js').write_text(panel)
@@ -430,6 +515,7 @@ def build():
     (DEST / 'Amalgama.maxpat').write_bytes(raw)
     (DEST / 'amalgama.gendsp').write_text(json.dumps({'patcher': G}, indent=2) + '\n')
     (DEST / 'schema.json').write_text(json.dumps(SCHEMA, indent=1) + '\n')
+    (DEST / 'layout.json').write_text(json.dumps(layout, indent=1) + '\n')
     stamp = max(int(f.stat().st_mtime) for f in list((ROOT / 'src').iterdir()) + [Path(__file__)]) + 2082844800
     amxd = freeze('Amalgama.amxd', raw + b'\0', [(n, 'TEXT', (DEST / n).read_bytes()) for n in DEPS], b'iiii', stamp)
     (DEST / 'Amalgama.amxd').write_bytes(amxd)

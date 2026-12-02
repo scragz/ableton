@@ -20,7 +20,9 @@ async function parity(P, curves, seconds, liveFn) {
         floor: r.P.p_floor, sigma: r.P.p_sigma, hystDb: r.P.p_hystDb, holdMs: r.P.p_holdMs, lookMs: r.P.p_lookMs,
         attack: r.P.p_attack, release: r.P.p_release, nb, live: r.P.p_live, liveRole: r.P.p_liveRole,
         liveDepth: r.P.p_liveDepth, liveMemory: r.P.p_liveMemory,
-        attraction: r.P.p_attraction, attRange: r.P.p_attRange, attTime: r.P.p_attTime
+        attraction: r.P.p_attraction, attRange: r.P.p_attRange, attTime: r.P.p_attTime,
+        focusA: r.P.p_focusA, focusB: r.P.p_focusB, revealA: r.P.p_revealA, revealB: r.P.p_revealB,
+        srcA: r.P.p_srcA, srcB: r.P.p_srcB, slideA: r.P.p_slideA, slideB: r.P.p_slideB
     };
     const cv = Float64Array.from(r.BUF.curves.a);
     const st = Core.newState(), x = Core.newScratch();
@@ -42,12 +44,14 @@ async function parity(P, curves, seconds, liveFn) {
         // same code), then the warp: gen's warped engine bands vs Core.warpRow at gen's effective rate
         const rEff = prevEff;
         if (r.state(394)) {
-            const t = r.state(388) + (cp.look ? cp.lookMs * 0.001 * rEff[0] : 0) + (r.P.p_xover > 0.5 ? 1024 * rEff[0] / SR : 0);
+            cp.scanA = r.state(665);
+            const heard = r.state(388) + (r.P.p_xover > 0.5 ? 1024 * rEff[0] / SR : 0);
+            const t = Core.readTime(cp, 0, heard, cp.look ? cp.lookMs * 0.001 : 0, rEff[0], A.frames / SR);
             Core.readFrame(A.core, t, true, tmp);
             for (let b = 0; b < 32; b++) { row[b] = e32.a[b * 6]; lt[b] = e32.a[b * 6 + 2]; readWorst = Math.max(readWorst, Math.abs(tmp[b] - row[b])); }
             Core.warpRow(row, lt, rEff[0], wr, wl);
             Core.toEngineBands(wr, nb, tmpE); Core.toEngineBands(wl, nb, tmpL);
-            for (let b = 0; b < nb; b++) warpWorst = Math.max(warpWorst, Math.abs(tmpE[b] - col(b, 0)), Math.abs(tmpL[b] - col(b, 20)));
+            for (let b = 0; b < nb; b++) warpWorst = Math.max(warpWorst, Math.abs(tmpE[b] + Core.revealDb(cp.revealA, b, nb, 0) - col(b, 0)), Math.abs(tmpL[b] - col(b, 20)));
         }
         prevEff = [r.state(657), r.state(658)];
         // the engine: same inputs into the core
@@ -127,5 +131,26 @@ test('parity: varispeed (descriptor warp) and attraction, both signs, both cross
         assert.ok(r.worst < 0.5 && r.ownMismatch === 0 && r.contWorst < 1e-9, tag);
         assert.ok(r.readWorst < 1e-6 && r.warpWorst < 1e-6 && r.sepWorst < 1e-9, tag);
         if (g.p_attraction) assert.ok(r.sepMax > 0.005, 'attraction moved the decks ' + tag);
+    }
+});
+
+test('parity: instrument layer - drive (negative depth), focus, reveal, follow offset, scan, link', async () => {
+    const curves = (i) => i < 32 ? 1 : i < 64 ? 0.6 : i < 96 ? 0.5 : -0.5;
+    for (const g of [
+        { p_depth: -1 },
+        { p_depth: -0.6, p_alloc: 1, p_focusA: -1, p_focusB: 0.7 },
+        { p_depth: 1, p_focusA: -0.8, p_focusB: 1, p_maxCut: 36 },
+        { p_depth: 1, p_revealA: 0.45, p_revealB: 0.8 },
+        { p_depth: -1, p_revealA: 0.3, p_nb: 16, p_focusB: -0.5 },
+        { p_depth: 1, p_slideA: 0.9, p_slideB: 0.2 },
+        { p_depth: 1, p_srcA: 1, p_slideA: 0.37, p_srcB: 1, p_slideB: 0.8, p_alloc: 1 },
+        { p_depth: 0.8, p_link: 1, p_rateA: 1.25, p_rateB: 1.5 },
+        { p_depth: -0.8, p_attraction: 0.8, p_attRange: 0.25, p_attTime: 0.3, p_revealB: 0.6 }
+    ]) {
+        const r = await parity(g, curves, 0.8);
+        const tag = JSON.stringify(g) + ' ' + JSON.stringify(r);
+        assert.ok(r.ticks > 100, tag);
+        assert.ok(r.worst < 0.5 && r.ownMismatch === 0 && r.contWorst < 1e-9, tag);
+        assert.ok(r.readWorst < 1e-6 && r.warpWorst < 1e-6 && r.sepWorst < 1e-9, tag);
     }
 });

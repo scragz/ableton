@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path');
 
 const BUILTINS = new Set(['samplerate', 'pi', 'twopi', 'halfpi', 'min', 'max', 'abs', 'sin', 'cos', 'pow', 'exp', 'floor', 'sqrt',
-    'tanh', 'log10', 'clamp', 'dbtoa', 'atodb', 'peek', 'poke', 'sample', 'dim', 'channels', 'index', 'interp', 'boundmode',
+    'tanh', 'log10', 'noise', 'clamp', 'dbtoa', 'atodb', 'peek', 'poke', 'sample', 'dim', 'channels', 'index', 'interp', 'boundmode',
     'if', 'else', 'for', 'return']);
 
 function translate(src) {
@@ -35,6 +35,7 @@ function make(opts) {
         `var samplerate=${SR}, pi=Math.PI, twopi=2*Math.PI, halfpi=Math.PI/2;`,
         'var min=Math.min,max=Math.max,abs=Math.abs,sin=Math.sin,cos=Math.cos,pow=Math.pow,exp=Math.exp,floor=Math.floor,sqrt=Math.sqrt,tanh=Math.tanh,log10=Math.log10;',
         'function clamp(x,a,b){return x<a?a:x>b?b:x;}',
+        'var _ns=12345; function noise(){_ns=(_ns*1103515245+12345)%2147483648;return _ns/1073741824-1;}',
         'function dbtoa(d){return Math.pow(10,d/20);} function atodb(a){return 20*Math.log10(a);}',
         'function D(n,c){return {n:n,c:c,a:new Float64Array(n*c)};}',
         'function dim(b){return b?b.n:0;} function channels(b){return b?b.c:0;}',
@@ -58,7 +59,7 @@ function make(opts) {
     const BUF = Object.assign({}, opts.BUF || {});
     for (const n of t.buffers) if (!BUF[n]) BUF[n] = null;
     const h = fn(P, BUF);
-    return { step: h.step, data: h.data, setBuffer: h.setBuffer, P, SR, translated: t };
+    return { step: h.step, data: h.data, setBuffer: h.setBuffer, buffers: h.buffers, P, SR, translated: t };
 }
 
 // Buffer helpers: {n, c, a}

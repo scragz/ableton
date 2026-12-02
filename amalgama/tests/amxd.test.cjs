@@ -101,8 +101,15 @@ test('face: device height 169; widgets inside the device; interactive widgets ne
         const r = b.presentation_rect;
         assert.ok(r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= W && r[1] + r[3] <= 169, b.id + ' ' + r);
     }
+    // pages: play / engine widgets share space; persistent ones (on both) must clear everything
+    const layout = JSON.parse(fs.readFileSync(path.join(DEV, 'layout.json'), 'utf8'));
+    const pageOf = (id) => layout.pages.play.includes(id) ? 'play' : layout.pages.engine.includes(id) ? 'engine' : null;
+    for (const id of layout.pages.engine) assert.strictEqual(boxes[id].hidden, 1, id + ' starts hidden');
+    for (const id of layout.pages.play) assert.ok(!boxes[id].hidden, id + ' starts visible');
     const hit = ui.filter(b => !(b.maxclass === 'jsui' && b.ignoreclick) && b.maxclass !== 'live.drop');
     for (let i = 0; i < hit.length; i++) for (let j = i + 1; j < hit.length; j++) {
+        const pa = pageOf(hit[i].id), pc = pageOf(hit[j].id);
+        if (pa && pc && pa !== pc) continue;
         const a = hit[i].presentation_rect, c = hit[j].presentation_rect;
         const overlap = a[0] < c[0] + c[2] && c[0] < a[0] + a[2] && a[1] < c[1] + c[3] && c[1] < a[1] + a[3];
         assert.ok(!overlap, hit[i].id + ' overlaps ' + hit[j].id);

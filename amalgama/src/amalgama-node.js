@@ -643,7 +643,8 @@ function startMax(Max) {
     }
 
     const MAPKEYS = { mode: 1, alloc: 1, spread: 1, hyst: 1, look: 1, depth: 1, maxCut: 1, maxBoost: 1, threshold: 1, beta: 1, floor: 1,
-        sigma: 1, hystDb: 1, holdMs: 1, lookMs: 1, attack: 1, release: 1, nb: 1, attraction: 1, attRange: 1, attTime: 1 };
+        sigma: 1, hystDb: 1, holdMs: 1, lookMs: 1, attack: 1, release: 1, nb: 1, attraction: 1, attRange: 1, attTime: 1,
+        srcA: 1, srcB: 1, slideA: 1, slideB: 1, revealA: 1, revealB: 1 };
     const handlers = {
         dicts: (fc, map) => { dicts = { fc: String(fc), map: String(map) }; },
         load: (s, ...p) => {
@@ -674,12 +675,13 @@ function startMax(Max) {
             if (MAPKEYS[k] || /^(rate|loop)/.test(k)) scheduleMap();
         },
         curves: (...a) => { for (let i = 0; i < 128 && i < a.length; i++) curves[i] = Number(a[i]); scheduleMap(); },
-        // fstate t posA posB runA runB owner*32 chal*32 hold*32 [sep cEma gEma]
+        // fstate t posA posB runA runB owner*32 chal*32 hold*32 [sep cEma gEma] [scanA scanB]
         fstate: (...a) => {
             a = a.map(Number);
             if (a.length < 5 + 96) return;
             fstate = { t: a[0], posA: a[1], posB: a[2], runA: a[3], runB: a[4], owner: a.slice(5, 37), chal: a.slice(37, 69), hold: a.slice(69, 101),
                 sep: a[101] || 0, cEma: a[102] || 0, gEma: a[103] || 0 };
+            if (a.length >= 106) { P.scanA = a[104]; P.scanB = a[105]; }
             const moved = Math.abs(fstate.posA - pos.A) > 2 || Math.abs(fstate.posB - pos.B) > 2;
             pos.A = fstate.posA; pos.B = fstate.posB; run.A = fstate.runA; run.B = fstate.runB;
             doForecast();
@@ -695,6 +697,13 @@ function startMax(Max) {
         if (h) { try { h(...args); } catch (e) { Max.post('amalgama: ' + name + ': ' + e.stack); } }
     });
     out('ctl', 'hello', SCHEMA);
+    // capture arrays live beside the cache (like Spectraphon's SD card): one file per side
+    try {
+        const ad = path.join(appDir(), 'arrays');
+        fs.mkdirSync(ad, { recursive: true });
+        const ex = s => fs.existsSync(path.join(ad, 'amalgama-arrays-' + s + '.wav')) ? 1 : 0;
+        out('ctl', 'arrays', ad, ex('A'), ex('B'));
+    } catch (e) { Max.post('amalgama: arrays folder ' + e.message); }
 }
 
 if (!isMainThread) workerMain();

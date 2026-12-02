@@ -8,6 +8,10 @@
 // - Curves: a pattr blob owns the four 32-point curves; mirror links A->B / B->A and L->F / F->L.
 // - Map buttons: live.remote~ x 4 targeting the selected parameter; paths kept in a pattr blob.
 // - Every ~200 ms relays engine state to Node for the ribbon forecast; ~4 Hz feedback detector.
+// - Instrument layer: pages (play / engine: hides and shows widgets by name), Link (Rate B as a ratio;
+//   Just snaps it to just intervals), clocks per side (MIDI Notes step, Keys pick a position, tempo-synced
+//   metros), Step / Capture buttons, capture arrays read from / written to Application Support (Node
+//   names the folder), side status (srcinfo) for the views.
 autowatch = 0;
 inlets = 1;
 outlets = 6; // 0 gen~, 1 node, 2 views (strip), 3 window, 4 panel, 5 meters
@@ -15,6 +19,9 @@ outlets = 6; // 0 gen~, 1 node, 2 views (strip), 3 window, 4 panel, 5 meters
 var BUILD = '__BUILD__';
 var ENGINE_SIZE = 0;
 var SCHEMA = /*__SCHEMA__*/[];
+var PAGES = /*__PAGES__*/null;
+var SYNC = ['32n', '16n', '8n', '4n', '2n', '1n']; // clock menu items 3.. (1/32 .. 1 Bar)
+var JUST = [1, 16 / 15, 9 / 8, 6 / 5, 5 / 4, 4 / 3, 45 / 32, 3 / 2, 8 / 5, 5 / 3, 9 / 5, 15 / 8];
 
 var v = {};          // parameter values in UI units
 var S = {};          // schema by key
@@ -31,6 +38,8 @@ var running = { A: 0, B: 0 }, playing = 0, dialogFor = 'A', audition = -1;
 var mapPaths = ['', '', '', ''], armed = 0, observer = null, transportApi = null;
 var tickCount = 0, fbWarn = 0, ramWarn = 0;
 var timer = new Task(tick, this), mapTask = new Task(finishMapping, this);
+var clkn = { A: 0, B: 0 }, clr = { A: 0, B: 0 }, cap = { A: 0, B: 0 }, lastClock = { A: -1e9, B: -1e9 };
+var capWas = { A: 0, B: 0 }, arrDir = '';
 var speedTask = { A: new Task(function () { sendSpeed('A'); }, this), B: new Task(function () { sendSpeed('B'); }, this) };
 
 (function () {
@@ -84,10 +93,30 @@ function spawn() {
 }
 
 // ------------------------------------------------------------------ parameters
+// Just: snap a ratio to the nearest just interval (octaves of 1/1, 16/15 ... 15/8)
+function snapJust(r) {
+    if (!(r > 0)) return 1;
+    var oct = Math.floor(Math.log(r) / Math.LN2), red = r / Math.pow(2, oct), best = 1, bd = 1e9;
+    for (var i = 0; i <= JUST.length; i++) {
+        var c = i < JUST.length ? JUST[i] : 2, d = Math.abs(Math.log(red / c));
+        if (d < bd) { bd = d; best = c; }
+    }
+    return best * Math.pow(2, oct);
+}
 function genValue(k) {
     var s = S[k], val = v[k];
     if (s.m) val = s.m[clamp(Math.round(val), 0, s.m.length - 1)];
+    if (k === 'slotA' || k === 'slotB') return clamp(Math.round(val), 1, 16) - 1;
+    if (k === 'rateB' && Math.round(v.link) === 2) return snapJust(val);
     return val * (s.s || 1);
+}
+// Link: gen~ multiplies itself (p_link); Node gets B's base rate for the forecast and the map
+function sendLink() {
+    var l = Math.round(v.link);
+    gen('p_link', l > 0 ? 1 : 0);
+    gen('p_rateB', genValue('rateB'));
+    node('param', 'rateB', l > 0 ? clamp(v.rateA * genValue('rateB'), 0.0625, 16) : v.rateB);
+    if (slot.B.mode === 'disk' && running.B) speedTask.B.schedule(20);
 }
 function forward(k) {
     var s = S[k];
@@ -97,11 +126,15 @@ function forward(k) {
 }
 function pushAll() {
     for (var i = 0; i < SCHEMA.length; i++) forward(SCHEMA[i].k);
+    sendLink();
+    clockSetup('A'); clockSetup('B');
 }
 function pushNode() {
     outlet(1, 'dicts', fcDict, mapDict);
     outlet(1, 'opts', v.mono > 0.5 ? 1 : 0, Math.round(v.stream));
     for (var i = 0; i < SCHEMA.length; i++) if (SCHEMA[i].n) outlet(1, 'param', SCHEMA[i].n, genValue(SCHEMA[i].k));
+    var l = Math.round(v.link);
+    outlet(1, 'param', 'rateB', l > 0 ? clamp(v.rateA * genValue('rateB'), 0.0625, 16) : v.rateB);
     sendCurves();
     if (slot.A.path) outlet(1, 'load', 'A', slot.A.path);
     if (slot.B.path) outlet(1, 'load', 'B', slot.B.path);
@@ -124,6 +157,70 @@ function dimming() {
     var att = Math.abs(v.attraction) > 0.0001;
     active('attractRange', att);
     active('attractTime', att);
+    for (var k in slot) {
+        var src = Math.round(v['src' + k]), m = Math.round(v['mod' + k]), on = m > 0;
+        active('clock' + k, src > 0);
+        active('step' + k, src > 0);
+        active('slot' + k, true);
+        active('mrate' + k, m >= 3);
+        active('msl' + k, on); active('mfo' + k, on); active('mrv' + k, on);
+        active('bus' + k, slot[k].mode !== 'disk');
+    }
+}
+// Side status for the views: srcinfo <A|B> <src> <slot> <mod> <clock>
+function srcinfo(s) { outlet(2, 'srcinfo', s, Math.round(v['src' + s]), Math.round(v['slot' + s]), Math.round(v['mod' + s]), Math.round(v['clock' + s])); }
+
+// ------------------------------------------------------------------ pages
+function showPage(n) {
+    if (!PAGES) return;
+    var eng = Number(n) > 0.5, p = this.patcher, i, o;
+    for (i = 0; i < PAGES.play.length; i++) { o = p.getnamed(PAGES.play[i]); if (o) o.hidden = eng ? 1 : 0; }
+    for (i = 0; i < PAGES.engine.length; i++) { o = p.getnamed(PAGES.engine[i]); if (o) o.hidden = eng ? 0 : 1; }
+    panel('page', eng ? 1 : 0);
+}
+
+// ------------------------------------------------------------------ clocks, keys, step, capture
+// Clock menu: 0 Off, 1 Notes (any MIDI note-on steps), 2 Keys (the note picks the position, C1..C6),
+// 3.. tempo-synced metros (run with Live's transport). A step moves 1/1024 of the file (Scan) or one row (Array).
+function clockSetup(s) {
+    var c = Math.round(v['clock' + s]);
+    if (c >= 3) { widget('met' + s, 'interval', SYNC[clamp(c - 3, 0, SYNC.length - 1)]); widget('met' + s, 'active', 1); }
+    else widget('met' + s, 'active', 0);
+    if (c !== 2) gen('p_key' + s, -1);
+}
+function stepSide(s) { clkn[s] += 1; lastClock[s] = new Date().getTime(); gen('p_clkn' + s, clkn[s]); }
+function clock(s) { s = String(s); if (slot[s] && Math.round(v['clock' + s]) >= 3) stepSide(s); }
+function resetClock(s) { clr[s] += 1; gen('p_clr' + s, clr[s]); }
+// note <pitch> <velocity> (midiparse)
+function note(pitch, vel) {
+    if (!(Number(vel) > 0)) return;
+    for (var s in slot) {
+        var c = Math.round(v['clock' + s]);
+        if (c === 1) stepSide(s);
+        else if (c === 2) gen('p_key' + s, clamp((Number(pitch) - 36) / 60, 0, 1));
+    }
+}
+// Capture: toggles; one row per clock edge when a clock is in use (Notes / sync, an edge within 3 s),
+// else 1024 rows over ~10 s. The array file is written when a capture ends.
+function capture(s) {
+    var c = Math.round(v['clock' + s]);
+    var clocked = (c === 1 || c >= 3) && new Date().getTime() - lastClock[s] < 3000;
+    gen('p_capClk' + s, clocked ? 1 : 0);
+    cap[s] += 1;
+    gen('p_cap' + s, cap[s]);
+}
+function arrayPath(s) { return arrDir ? arrDir + '/amalgama-arrays-' + s + '.wav' : ''; }
+function persist(s) {
+    var f = arrayPath(s);
+    if (!f) return;
+    widget('arr' + s, 'samptype', 'float32');
+    widget('arr' + s, 'writewave', f);
+}
+// From Node: arrays <dir> <A exists> <B exists>
+function arrays(dir, ea, eb) {
+    arrDir = String(dir);
+    if (Number(ea)) widget('arrA', 'read', arrayPath('A'));
+    if (Number(eb)) widget('arrB', 'read', arrayPath('B'));
 }
 function settings() {
     var a = ['settings', Math.round(v.mode), Math.round(v.alloc), v.hyst > 0.5 ? 1 : 0, v.hystDb, v.beta,
@@ -141,6 +238,8 @@ function init() {
     writeCurves();
     dimming();
     settings();
+    showPage(v.page);
+    srcinfo('A'); srcinfo('B');
     spawn();
     setupApi();
     timer.interval = 33;
@@ -197,7 +296,7 @@ function file() {
         widget('sf' + s, 'int', 0);
         gen('p_stream' + s, 0);
         widget('audio' + s, 'replace', p);
-    }
+    }    dimming(); // Bus is RAM only
 }
 // desc <slot> <nframes> <hopMs> <path...>
 function desc() {
@@ -266,7 +365,7 @@ function transport(on) {
     var was = playing;
     playing = on;
     if (v.follow > 0.5) {
-        if (on && !was) { doSeek('A', startSamples('A')); doSeek('B', startSamples('B')); }
+        if (on && !was) { doSeek('A', startSamples('A')); doSeek('B', startSamples('B')); resetClock('A'); resetClock('B'); }
         applyRun('A'); applyRun('B');
     }
 }
@@ -425,9 +524,18 @@ function tick() {
         for (i = 0; i < 32; i++) msg.push(st[192 + i]);
         for (i = 0; i < 32; i++) msg.push(st[320 + i]);
         for (i = 0; i < 32; i++) msg.push(Math.round(st[352 + i] * 10) / 10);
-        var att = stateBuf.peek(1, 656, 5);
+        var att = stateBuf.peek(1, 656, 11);
         msg.push(att[0], att[3], att[4]); // attraction: separation, contention EMA, slope EMA
+        msg.push(att[9], att[10]);        // scan positions in use (slide / keys + clock)
         outlet(1, msg);
+    }
+    // capture finished -> write that side's array file
+    var cp = stateBuf.peek(1, 661, 3);
+    if (cp && cp.length >= 3) {
+        var ca = cp[0] > 0.5 ? 1 : 0, cb = cp[2] > 0.5 ? 1 : 0;
+        if (capWas.A && !ca) persist('A');
+        if (capWas.B && !cb) persist('B');
+        capWas.A = ca; capWas.B = cb;
     }
     diskSpeed();
     if (tickCount % 8 === 0) feedback();
@@ -474,7 +582,9 @@ function audition_band(b) { // plane click: toggle
 function expand() { widget('window', 'front'); }
 
 // ------------------------------------------------------------------ messages
-var BUTTONS = { loadA: loadA, loadB: loadB, reanalyzeA: reanalyzeA, reanalyzeB: reanalyzeB, expand: expand };
+var BUTTONS = { loadA: loadA, loadB: loadB, reanalyzeA: reanalyzeA, reanalyzeB: reanalyzeB, expand: expand,
+    captureA: function () { capture('A'); }, captureB: function () { capture('B'); },
+    stepA: function () { stepSide('A'); }, stepB: function () { stepSide('B'); } };
 function anything() {
     var k = messagename, a = arguments[0];
     if (BUTTONS.hasOwnProperty(k)) { BUTTONS[k](); return; } // action toggles: either edge is one press
@@ -501,8 +611,13 @@ function anything() {
         case 'play': if (v.follow < 0.5) { applyRun('A'); applyRun('B'); } break;
         case 'startA': if (!running.A) doSeek('A', startSamples('A')); break;
         case 'startB': if (!running.B) doSeek('B', startSamples('B')); break;
-        case 'rateA': if (slot.A.mode === 'disk' && running.A) sendSpeed('A'); break;
-        case 'rateB': if (slot.B.mode === 'disk' && running.B) sendSpeed('B'); break;
+        case 'rateA': if (slot.A.mode === 'disk' && running.A) sendSpeed('A'); if (Math.round(v.link) > 0) sendLink(); break;
+        case 'rateB': case 'link': sendLink(); if (k === 'rateB' && slot.B.mode === 'disk' && running.B) sendSpeed('B'); break;
+        case 'page': showPage(val); break;
+        case 'srcA': case 'srcB': resetClock(k.charAt(3)); dimming(); srcinfo(k.charAt(3)); break;
+        case 'slotA': case 'slotB': srcinfo(k.charAt(4)); break;
+        case 'modA': case 'modB': dimming(); srcinfo(k.charAt(3)); break;
+        case 'clockA': case 'clockB': clockSetup(k.charAt(5)); resetClock(k.charAt(5)); srcinfo(k.charAt(5)); break;
         case 'loopA': widget('sfA', 'loop', val > 0.5 ? 1 : 0); break;
         case 'loopB': widget('sfB', 'loop', val > 0.5 ? 1 : 0); break;
         case 'mono': case 'stream': outlet(1, 'opts', v.mono > 0.5 ? 1 : 0, Math.round(v.stream)); break;

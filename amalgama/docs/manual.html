@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Amalgama manual</title>
+<!--FONTS-->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700&family=Alegreya+SC:wght@700&family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&family=Space+Mono:wght@400;700&display=swap">
+<!--/FONTS-->
+<style>
+  :root {
+    --ink: #070B1C; --slate: #141A2E; --bone: #E6E1DB; --bright: #F4F0EA; --lilac: #CDBFDD; --dim: #7D7592;
+    --indigo: #6675FF; --blue: #1E3AFF; --violet: #46345E; --gold: #C3A35F;
+  }
+  @page {
+    size: letter;
+    margin: 43.5pt 50.2pt 54pt 50.2pt;
+    background: var(--ink);
+    @bottom-left { content: "GRIMOIRE / AMALGAMA / MANUAL"; font: 400 6.6pt "Space Mono", monospace; color: #7D7592; vertical-align: middle; }
+    @bottom-right { content: counter(page); font: 700 7pt "Space Mono", monospace; color: #C3A35F; vertical-align: middle; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--ink); color: var(--bone); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font: 400 10pt/1.47 "Recursive", sans-serif; font-variation-settings: "CASL" 0, "MONO" 0; }
+  header { background: radial-gradient(ellipse 70% 55% at 55% 60%, rgba(90, 107, 255, 0.075), rgba(90, 107, 255, 0) 70%); }
+  .kicker { font: 700 7.4pt "Space Mono", monospace; letter-spacing: 0.32em; color: var(--indigo); text-transform: uppercase; margin: 0; }
+  h1 { font: 700 52pt/1.05 "Alegreya", serif; color: var(--bone); margin: 2pt 0 0; letter-spacing: -0.005em; }
+  .tagline { font-size: 13pt; font-weight: 600; font-variation-settings: "slnt" -15, "CRSV" 1, "CASL" 0; margin: 0 0 9pt; }
+  p { margin: 0 0 6.5pt; }
+  b, strong { color: var(--bright); font-weight: 700; }
+  h2 { font: 700 15pt/1.2 "Alegreya SC", serif; color: var(--bone); margin: 20pt 0 8pt; break-after: avoid; }
+  h3 { font-size: 9.2pt; font-weight: 700; margin: 9pt 0 2pt; break-after: avoid; }
+  pre { font: 400 7.1pt/1.62 "Space Mono", monospace; background: rgba(0, 0, 0, 0.45); border: 0.75pt solid rgba(30, 58, 255, 0.28);
+        border-radius: 2pt; padding: 9pt 11.3pt; margin: 0; white-space: pre; break-inside: avoid; }
+  ol.steps { list-style: none; padding: 0; margin: 0; font-size: 9.4pt; counter-reset: s; }
+  ol.steps li { counter-increment: s; position: relative; padding-left: 20.5pt; margin: 0 0 3.6pt; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0.4pt; top: 1.2pt; width: 13.5pt; height: 13.5pt;
+        border: 0.75pt solid rgba(30, 58, 255, 0.85); border-radius: 1.5pt; font: 700 7.4pt/12pt "Space Mono", monospace;
+        text-align: center; color: var(--bone); }
+  .group { font-size: 8.4pt; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; margin: 12pt 0 4pt; break-after: avoid; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  col.c { width: 117.8pt; } col.r { width: 96.8pt; }
+  th { font: 700 6.4pt "Space Mono", monospace; color: var(--lilac); letter-spacing: 0.12em; text-transform: uppercase; text-align: left;
+       padding: 0 6pt 3pt 0; border-bottom: 0.75pt solid var(--violet); }
+  td { vertical-align: top; padding: 4.2pt 6pt 4.6pt 0; border-bottom: 0.75pt solid var(--violet); font-size: 8.5pt; line-height: 1.5; }
+  td:first-child { font: 700 7.5pt/1.5 "Space Mono", monospace; color: var(--bone); padding-top: 4.4pt; }
+  td:nth-child(2) { font: 400 7pt/1.55 "Space Mono", monospace; color: var(--lilac); padding-top: 4.8pt; }
+  tr { break-inside: avoid; }
+  thead { display: table-header-group; }
+  ul { margin: 0 0 4pt; padding-left: 0; list-style: none; font-size: 9.2pt; }
+  ul li { margin: 0 0 3.2pt; padding-left: 13pt; position: relative; }
+  ul li::before { content: ""; position: absolute; left: 1.6pt; top: 0.62em; width: 3.2pt; height: 3.2pt; border-radius: 50%; background: var(--blue); }
+  .notes p { font-size: 9.2pt; }
+  .status { margin-top: 13pt; background: rgba(0, 0, 0, 0.35); border: 0.75pt solid rgba(30, 58, 255, 0.22); border-radius: 2pt;
+            padding: 8pt 11.3pt 9pt; font-size: 8.8pt; break-inside: avoid; }
+  .status .label { font: 700 6.6pt "Space Mono", monospace; letter-spacing: 0.32em; color: var(--gold); margin-bottom: 2pt; }
+  .status p { margin: 0; }
+</style>
+</head>
+<body>
+<header>
+  <p class="kicker">Instrument / Max for Live</p>
+  <h1>Amalgama</h1>
+  <p class="tagline">Two long files fight over the spectrum. You play the fight.</p>
+  <p>Amalgama plays two long files (10-60 minutes each) at once, and every 5 ms decides which of them owns each of 32 frequency bands. The decision comes from descriptors analysed once per file and cached in a sidecar, so the engine knows what each file is about to do before it does it. Live input from any track can join as a third participant.</p>
+  <p>On its own the engine is a mixer: the loser of a band gets ducked, and done well you barely hear it. The rest of the instrument makes that contest audible and playable. <b>Depth</b> runs both ways, from carving (the loser gives way) to driving (each file only sounds through the other's spectrum). <b>Focus</b> and <b>Reveal</b> shape each file's mask. <b>Source</b> lets a file's mask come from somewhere other than where it is playing: its own future or past, a scanned position, or a captured array. The other file's audio can wobble a file's tape head, ownership can be panned, and <b>Out</b> plays either what the masking kept or what it threw away.</p>
+  <p>Several ideas are borrowed from the Make Noise / soundhack Spectraphon: two identical sides and a bus between them, Partials, Focus as spectral contrast, arrays scanned by a clock, an FM bus, a tuning beacon. It is an original design built around a masking engine, not a model of that module.</p>
+
+  <h2>Signal path</h2>
+<pre>file A / file B -> analysis (once): 32 ERB bands, 20 ms hop, LTAS -> .mm sidecar
+live input      -> real-time band follower (optional)
+
+per file:  descriptors read at  Follow (playhead + Slide offset) | Scan (position) | Array
+           x Reveal (band window)  -> what the engine hears
+every 5 ms:  score -> spread -> hysteresis -> ownership
+             -> allocate:  Depth + carve (Open / Closed)  |  Depth - drive (other file's envelope)
+             -> [Array: captured gains instead]  -> Focus contrast -> clamp -> smooth (x Focus speed)
+apply:     read head (+ Bus: other file's audio, RAM only) -> LR4 tree or 2048 FFT
+           per band: gain x Reveal -> Out (kept / removed) x makeup -> ownership Pan
+mix -> soft clip (-0.3 dBFS)      also out: contention, shareA, flipRate, liveShare
+mod per side (Env / Contention / S&amp;H / Smooth / Tri / Ramp) -> Slide, Focus, Reveal</pre>
+</header>
+
+<h2>Quick start</h2>
+<ol class="steps">
+  <li>Put Amalgama on a MIDI track. Drop a file on each well (or use <b>Load</b>). Analysis runs in the background; playback can start before it finishes, with masking off for that file until its sidecar exists.</li>
+  <li>Leave <b>Follow</b> on so Live's transport starts and stops both files, or press <b>Play</b>.</li>
+  <li>Raise <b>Depth</b> and watch the ownership ribbon: left of the playhead is what happened, right of it the forecast. Turn <b>Out</b> up to hear what the carving removed instead.</li>
+  <li>Pull <b>Depth</b> below zero. Now each file only comes through where the other is loud. Set both <b>Focus</b> dials to -60 for hard gating, +60 for smeared, ringing masks.</li>
+  <li>Set <b>Source A</b> to <b>Scan</b> and sweep <b>Slide</b>: A plays on, but its mask now comes from wherever Slide points in the file. Give <b>Mod A</b> S&amp;H into Slide for jumps.</li>
+  <li>Press <b>Capture</b> on a side, let it run its 10 seconds, switch that side's Source to <b>Array</b> and set <b>Clock</b> to 1/16. The captured masks step in time with Live.</li>
+  <li>Turn up <b>Pan</b>: every band now leans toward its owner, A left and B right. Press <b>Engine</b> when you want the engine settings behind all this.</li>
+</ol>
+
+<h2>How it works</h2>
+<p><b>Ownership.</b> Each tick the engine scores both files in every band (by prominence over the file's own long-term average, or by raw level), spreads loud bands onto their neighbours the way hearing does, and holds ownership with some hysteresis so it doesn't chatter. Everything else reads from that contest.</p>
+<p><b>Carve and drive.</b> With Depth above zero the loser is ducked: in Open mode by how far the winner exceeds Threshold, in Closed mode by a constant-power share. Below zero the logic flips: each file is shaped by the other's spectral envelope, cut by how far each band sits below the other file's loudest band. That is a cross-gate, or a vocoder with files on both sides. An automatic makeup brings the level back while the other file is present. If the other file goes silent, so does this one. If the other file isn't playing at all, this one passes untouched.</p>
+<p><b>Where a mask comes from.</b> A file always plays at its playhead, but its descriptors (what the engine thinks it is doing) can be read elsewhere. Follow reads them at the playhead, shifted by Slide up to 10 seconds into the file's past or future. Scan reads them at a position Slide picks across the whole file. Array skips the engine for that file and plays back captured gains. The other file still carves and drives against whatever this one appears to be doing.</p>
+
+<h2>Controls</h2>
+<p>The face reads left to right: <b>File A | Source A | Mod A | File B | Source B | Mod B | Bus | Output</b>. The <b>Engine</b> button on File A swaps Source, Mod, the Bus knobs and Output for the engine page. Files, the ribbon, the beacon and Link stay put.</p>
+
+<div class="group">File (per side)</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>File well</td><td>drop, Load, Reanalyze</td><td>Name, duration, effective rate and sidecar state (cached, analysing, stale, error), with a level overview and the playhead. Reanalyze is the escape hatch for a same-size edit in the middle of a file.</td></tr>
+<tr><td>Engine</td><td>toggle (File A)</td><td>Shows the engine page instead of the play page. Not automatable.</td></tr>
+<tr><td>Expand</td><td>button (File B)</td><td>Opens the big window: whole-file contention map, influence curves, large ribbon, Prominence plane and trace.</td></tr>
+<tr><td>Rate</td><td>0.25-4x</td><td>Varispeed. Different lengths and rates make the A/B pairing drift. The descriptors are warped with the rate, so the engine hears the transposed spectrum. With Link on, Rate B is a ratio of Rate A.</td></tr>
+<tr><td>Start</td><td>0-100 %</td><td>Where play begins, as a share of the file, and where the transport resets to.</td></tr>
+<tr><td>Gain</td><td>-70 to +6 dB</td><td>File level.</td></tr>
+<tr><td>Loop / Solo</td><td>toggles</td><td>Loop (default on) wraps to the start of the file. Solo auditions one file.</td></tr>
+</tbody></table>
+
+<div class="group">Source (per side)</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Source</td><td>Follow / Scan / Array</td><td>Where this file's mask comes from (see How it works). Changing it resets the clock offset.</td></tr>
+<tr><td>Slide</td><td>0-100 %</td><td>Follow: shifts the descriptor read, cubic, up to -10 s at 0 and +10 s at 100 %, none at 50 %. Scan and Array: the position, start to end.</td></tr>
+<tr><td>Focus</td><td>-100 to +100 %</td><td>Mask contrast and speed. Minus pushes every cut toward Max Cut and makes it faster (attack and release / 8 at -100): hard, gated. Plus keeps only the deepest cuts and slows the mask (x 8): soft, ringing, droning. Applies to arrays too.</td></tr>
+<tr><td>Reveal</td><td>0-100 %</td><td>Opens the file's bands from low to high. On A the odd bands trail half a step, on B the even ones, so sweeping both makes the two files interleave. Hidden bands are silent and don't compete. Default 100 (all open).</td></tr>
+<tr><td>Slot</td><td>1-16</td><td>Which array this side captures into and plays back.</td></tr>
+<tr><td>Clock</td><td>Off / Notes / Keys / 1/32 - 1 Bar</td><td>Steps the position in Scan and Array. Notes: any MIDI note-on steps. Keys: the note picks the position, C1 to C6 across the file or array (Slide is ignored). 1/32 to 1 Bar: synced to Live's transport. A step is one row of the array, or 1/1024 of the file. The offset resets when the transport starts.</td></tr>
+<tr><td>Capture</td><td>button</td><td>Starts or stops recording this file's mask (its smoothed band gains, after Focus) into the slot. Free-running: 1024 rows over 10.24 s. Clocked: one row per clock step, if Clock is Notes or a sync rate and a step came in the last 3 seconds. The row count updates as it goes, so a capture you stop early is usable.</td></tr>
+<tr><td>Step</td><td>button</td><td>A manual clock step.</td></tr>
+<tr><td>Status strip</td><td>display</td><td>Follow offset, or the Scan / Array position with the slot and its row count, or capture progress.</td></tr>
+</tbody></table>
+
+<div class="group">Mod (per side)</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Mod</td><td>menu</td><td>Off. Env: the other file's level (-60 to 0 dB as 0 to 1, fast attack, 150 ms release). Contention: how evenly matched the files are (0 to 1). S&amp;H, Smooth (gliding random), Tri, Ramp: bipolar. The bar underneath shows the value.</td></tr>
+<tr><td>Rate</td><td>0.02-20 Hz</td><td>For the four bipolar shapes. Dimmed for Env and Contention.</td></tr>
+<tr><td>&gt; Slide / &gt; Focus / &gt; Reveal</td><td>-100 to +100 %</td><td>How far the source moves each one: at 100 % a full-scale source adds up to +/-100 % to Slide, Focus or Reveal. Scan and Array positions wrap.</td></tr>
+</tbody></table>
+
+<div class="group">Bus</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Depth</td><td>-100 to +100 %</td><td>Plus carves (the masking engine). Minus drives: each file only sounds through the other's spectrum, with automatic makeup. Default 60.</td></tr>
+<tr><td>Attract</td><td>-100 to +100 %</td><td>Contention drives a temporary detune between the files. Plus pushes them apart while they collide; minus makes them seek collisions.</td></tr>
+<tr><td>Range / Time</td><td>0-12 st / 0.1-20 s</td><td>Largest detune and how fast it moves. Defaults 3 st and 2 s. Dimmed while Attract is 0.</td></tr>
+<tr><td>Bus A / Bus B</td><td>0-100 %</td><td>The other file's audio moves this file's read head, up to +/-25 ms at full: phase modulation of a tape head. Positions don't drift, and both directions at once don't feed back. RAM playback only (dimmed for Disk files).</td></tr>
+<tr><td>Tone</td><td>20 Hz - 20 kHz</td><td>Low-pass on the Bus modulator. Low: slow wobble from the bass. High: buzzing, sideband-heavy FM.</td></tr>
+<tr><td>Link</td><td>Off / Link / Just</td><td>Link: B runs at A's rate x Rate B. Just: the ratio snaps to just intervals (16/15, 9/8, 6/5, 5/4, 4/3, 45/32, 3/2, 8/5, 5/3, 9/5, 15/8, in any octave).</td></tr>
+<tr><td>Beacon</td><td>display</td><td>The ratio of the two files' actual rates, Attract included. Lights in the second display colour for octaves, fifths and fourths, in the warning colour for thirds and sixths, within 12 cents, and names the interval.</td></tr>
+</tbody></table>
+
+<div class="group">Output</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Pan</td><td>0-100 %</td><td>Each band leans toward its owner, A left and B right, gliding over 60 ms. Ownership becomes stereo movement.</td></tr>
+<tr><td>Out</td><td>0-100 %</td><td>Crossfades each band from what the masking kept to what it removed. The two halves add back up to the unmasked mix, so 50 % is the plain mix 6 dB down. Reveal counts as removal.</td></tr>
+<tr><td>Follow / Play</td><td>toggles</td><td>Follow makes Live's transport start, stop and reset both playheads. Play runs them by hand when Follow is off.</td></tr>
+</tbody></table>
+
+<div class="group">Engine page: switches</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Mode</td><td>Prominence / Absolute</td><td>Prominence scores a band by how far it is above that file's own long-term average. Absolute scores raw band level.</td></tr>
+<tr><td>Alloc</td><td>Open / Closed</td><td>Open ducks each file by how far the other exceeds Threshold. Closed is a softmax with constant power per band; the owner gets up to Max Boost. Drive ignores it.</td></tr>
+<tr><td>Spread</td><td>toggle, default on</td><td>A loud band also masks its neighbours, further upward than downward.</td></tr>
+<tr><td>Hysteresis</td><td>toggle, default on</td><td>The owner gets a bonus, and a challenger must win for Hold ms before it takes the band.</td></tr>
+<tr><td>Lookahead</td><td>toggle, default on</td><td>Reads descriptors ahead of the playhead so ducking starts before the event arrives. Not in Scan.</td></tr>
+<tr><td>Mirror</td><td>toggle, default on</td><td>Links the A-to-B and B-to-A influence curves.</td></tr>
+</tbody></table>
+
+<div class="group">Engine page: knobs</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Max Cut / Max Boost</td><td>0-48 dB / 0-6 dB</td><td>Gain clamp. Defaults 24 and 3. Focus scales cuts against Max Cut, so raising it deepens hard Focus too.</td></tr>
+<tr><td>Floor</td><td>-90 to -30 dBFS</td><td>A file below Floor in a band doesn't compete there. Default -70.</td></tr>
+<tr><td>Threshold</td><td>-12 to +24 dB</td><td>Open only. How far a score must exceed before it ducks the other file. Default 0.</td></tr>
+<tr><td>Beta</td><td>0.05-4 per dB</td><td>Closed only. Sharpness of ownership. Default 0.5.</td></tr>
+<tr><td>Attack / Release</td><td>1-100 ms / 20-3000 ms</td><td>Mask smoothing: attack when a gain falls, release when it rises. Defaults 10 and 300. Each file's Focus scales its own.</td></tr>
+<tr><td>Slope</td><td>3-24 dB/band</td><td>Spread amount. Default 9.</td></tr>
+<tr><td>Hyst / Hold</td><td>0-12 dB / 0-500 ms</td><td>Owner bonus and challenger hold time. Defaults 3 dB and 60 ms.</td></tr>
+<tr><td>Look</td><td>0-200 ms</td><td>Lookahead distance. Default 40.</td></tr>
+</tbody></table>
+
+<div class="group">Engine page: live input, system, signals</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<thead><tr><th>Control</th><th>Range</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Live In / Source</td><td>toggle / track</td><td>Live input joins as a third source, from any track picked in Source (tapped Post FX, saved with the device).</td></tr>
+<tr><td>Role</td><td>Masker / Participant</td><td>Masker ducks the files and passes dry at Dry. Participant also gets ducked (with the FFT latency in FFT mode).</td></tr>
+<tr><td>Depth / Dry</td><td>0-100 % / -70 to 0 dB</td><td>Live Depth scales everything involving live input, both ways (default 50). Dry is the Masker pass-through.</td></tr>
+<tr><td>Memory</td><td>1-60 s</td><td>Prominence mode: how long a sustained live note stays prominent. Default 10.</td></tr>
+<tr><td>Crossover</td><td>LR / FFT</td><td>LR: Linkwitz-Riley tree, flat, zero latency, more CPU. FFT: 2048-sample STFT, 2048 samples of latency, less CPU. Not automatable.</td></tr>
+<tr><td>Bands</td><td>16 / 32</td><td>Engine bands. 16 merges pairs and halves LR cost. Default 32.</td></tr>
+<tr><td>Playback / Mono</td><td>Auto / RAM / Disk, toggle</td><td>Auto streams from disk at 20 minutes and longer. Mono keeps a mono copy in RAM mode. Not automatable.</td></tr>
+<tr><td>Map 1-4 / x</td><td>buttons</td><td>Map a control output to the selected Live parameter, or unmap it. Saved with the Set. Outputs: contention (how evenly matched, 0-1), shareA (A's energy-weighted share of bands), flipRate (ownership changes per second, normalised), liveShare.</td></tr>
+<tr><td>Prominence plane</td><td>Expand window</td><td>One dot per band at (A score, B score). Click a dot to audition that band solo; click again to release.</td></tr>
+</tbody></table>
+
+<h2>Notes</h2>
+<div class="notes">
+<h3>Arrays</h3>
+<ul>
+  <li>16 slots per side, each up to 1024 rows of 32 band gains. They are saved, one file per side, to <b>~/Library/Application Support/Amalgama/arrays/</b> when a capture ends, and loaded with the device. They are shared by every Set, like a card in a module: back them up or delete them there.</li>
+  <li>Positions spread over however many rows a slot holds, with the rows interpolated. An empty slot passes the file. Silence or static material in a capture becomes dead spots on Slide.</li>
+  <li>Captures are masks, not audio. A slot captured from one pair of files plays back fine on any other.</li>
+</ul>
+<h3>Starting points</h3>
+<ul>
+  <li><b>Inside out</b>: Depth 100, Out 100, Focus -50 on both. Only what each file lost to the other is heard.</li>
+  <li><b>Cross-gate</b>: Depth -100, Focus +40 on both, Pan 60. Two continuous files speaking through each other.</li>
+  <li><b>Haunting</b>: Source A Follow, Slide 95 %. The engine treats A as it will sound seven seconds from now: A ducks B, and gets ducked, ahead of its own future.</li>
+  <li><b>Mask sequencer</b>: capture both sides, Source Array, Clock 1/16 on A and 1/8 on B, Focus -80.</li>
+  <li><b>Interleave</b>: Reveal A 85 %, Reveal B 15 %, both Mods Tri at 0.25 Hz into Reveal, one at +70 % and one at -70 %, Pan 70.</li>
+  <li><b>Tape tangle</b>: RAM playback, Bus A and Bus B 60 %, Tone 800 Hz, Link Just at 3:2.</li>
+</ul>
+<h3>Things that may surprise</h3>
+<ul>
+  <li>Drive gates each file by the other. Two files that take turns (call and response) give mostly silence; two continuous files give the cross-gate.</li>
+  <li>Absolute + Open is nearly inert: scores are band levels in dBFS while Threshold spans -12 to +24 dB. Use Closed with Absolute, or Prominence.</li>
+  <li>A stationary file sits on its own average, so in Prominence mode a drone never ducks anything and every event in the other file ducks it.</li>
+  <li>The ribbon's forecast follows Slide, Scan and Keys, but not modulation or arrays (arrays change gains, not ownership).</li>
+  <li>Scan and Array need the transport running; stopped files don't take part in the engine.</li>
+</ul>
+<h3>Banks (Live Push)</h3>
+<p><b>Bus</b>: Depth, Pan, Out, Attract, Range, Time, Bus A, Bus B. <b>Source A / B</b>: Source, Slide, Focus, Reveal, Slot, Clock, Rate, Gain. <b>Mod A / B</b>: Mod, Rate, &gt; Slide, &gt; Focus, &gt; Reveal, Start, Loop, Solo. <b>Engine</b>: Threshold, Beta, Max Cut, Max Boost, Floor, Attack, Release, Tone. <b>Shape</b>: Slope, Hyst, Hold, Look, Mode, Alloc, Spread, Hysteresis. <b>Live</b>: Live In, Role, Depth, Memory, Dry, Lookahead, Mirror, Follow. <b>More</b>: Link, Play, Bands.</p>
+<h3>Known limits</h3>
+<ul>
+  <li>macOS only as built. No active playheads (files jumping to fill each other's holes) and no companion CV device; the four control signals also go out on send~ amalgama.*.</li>
+  <li>The engine works at band resolution (an ERB band is about 2.5 semitones near 1 kHz), so small detunes barely change ownership, and descriptors smear sparse partials at extreme rates.</li>
+  <li>Bus doesn't reach Disk playback. Influence curves are saved with the Set but not automatable.</li>
+</ul>
+</div>
+
+<div class="status">
+  <div class="label">STATUS</div>
+  <p>The masking engine loads and plays in Live 12.4. The instrument layer (Depth below zero, Focus, Reveal, Source, arrays, clocks, Mod, Bus, Link, Pan, Out, the two pages) passes 69 offline checks (one skips) and Live's own GenExpr grammar check. Not yet checked in Live: page switching, the synced clocks, MIDI notes, saving and loading arrays, CPU with Pan in FFT mode.</p>
+</div>
+</body>
+</html>

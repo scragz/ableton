@@ -20,6 +20,45 @@ there is no Passive/Active switch until it does something) and the **MMM CV** co
 single .amxd was asked for). The four control signals already go out on `send~ amalgama.contention`,
 `amalgama.shareA`, `amalgama.flipRate`, `amalgama.liveShare` for a future companion.
 
+## Instrument layer (2026-11-16, after Make Noise / soundhack Spectraphon)
+
+The masking engine alone is a dynamic EQ: it can only subtract. This layer makes the conflict playable.
+Everything below is exact in the JS core where it touches ownership (parity-gated) and gen~-only where it is
+output stage.
+
+**Face.** Left to right: File A | Source A | Mod A | File B | Source B | Mod B | **Bus** | **Output**
+(1530 px; B is A shifted by `SIDE_DX`; a mirrored layout was tried first and dropped). The **Engine** toggle
+(File A) swaps Source, Mod, the Bus knobs and Output for the policy controls (mode / alloc / spread / hyst /
+look / mirror, cut / boost / floor / threshold / beta / attack / release / slope / hyst / hold / look), Live,
+Signals and System. Files, ribbon, trace, tuning beacon and Link stay on both pages. The Prominence plane is
+only in the Expand window. Pages hide / show widgets by name (`Maxobj.hidden`), so every control stays a
+top-level parameter wired to the control script; engine-page widgets are built hidden. **Expand** is on File B.
+
+| Control | What it does |
+| --- | --- |
+| **Depth** (−100…+100 %) | + carves (the masking engine, unchanged). − **drives**: each file follows the other's spectral envelope (dB below its loudest active band, floor −48 dB, scaled by the curves): spectral AM / cross-gating, always "open"; live input still carves. An automatic makeup (each file's power-weighted mean cut, inverted, 0–24 dB, × drive × the other file's presence, 300 ms) restores the level on the kept output; a silent partner still gates (no input, no output), a partner that isn't playing at all passes the file. |
+| **Focus** (per side, ±100 %) | Mask contrast and speed. Cuts become `maxCut · u^(4^focus)` (u = cut / maxCut): − hard / gated, + soft. Attack and release × 8^focus. Applies to arrays too. |
+| **Reveal** (per side, 0–100 %) | Spectraphon's Partials: opens bands low → high (each over 1.5 bands of the knob), A's odd bands trail by 0.75, B's even bands. Scales what is played *and* what the engine hears (a hidden band doesn't compete). |
+| **Source** (per side) | Where the file's descriptors come from. **Follow**: playhead + Slide offset (cubic, ±10 s of file time, 50 % = none; the mask can come from the file's future or past). **Scan**: Slide (or a Keys note) + clock steps pick a position across the file (no lookahead). **Array**: the file's gains come from a captured array, scanned the same way. |
+| **Slot / Capture / Step / Clock** | 16 array slots per side. **Capture** toggles: records the file's smoothed gains (what it heard), 1024 rows of 32 bands — free-running every 2 ticks (10.24 s), or one row per clock edge if a clock fired in the last 3 s (Spectraphon's rule). The row count updates as it goes, so a stopped capture is usable. **Clock**: Off / Notes (any MIDI note-on steps) / Keys (the note picks the position, C1…C6) / 1/32…1 Bar (tempo-synced metros, run with Live's transport). A step moves one row (Array) or 1/1024 of the file (Scan). The offset resets on transport start and Source / Clock changes. |
+| **Mod** (per side) | Off / Env (the *other* file's level, −60…0 dB → 0…1) / Contention / S&H / Smooth / Tri / Ramp, Rate 0.02–20 Hz, into Slide, Focus, Reveal (tick rate, 5 ms). |
+| **Bus A / Bus B / Tone** | Spectraphon's FM bus as a tape head: the other file's low-passed mono (Tone 20 Hz–20 kHz) offsets the read position by up to ±25 ms × index² — phase modulation, positions and descriptors untouched, both directions at once without feedback. RAM only (dimmed for Disk sources: sfplay~ has no per-sample read offset). |
+| **Link** (Off / Link / Just) | B's rate = A's rate × Rate B (Rate B becomes a ratio). Just snaps the ratio to the nearest just interval (1, 16/15, 9/8, 6/5, 5/4, 4/3, 45/32, 3/2, 8/5, 5/3, 9/5, 15/8, by octaves). The **beacon** reads the effective rates (attraction included): line-two colour for unison / octave, fifth, fourth; handle-two colour for thirds and sixths (within 12 cents), with the interval and cents. |
+| **Pan** | Ownership as space: each band leans toward its owner (A left, B right), 60 ms smoothing, cos balance. FFT path unpacks the packed L/R spectrum per bin pair to apply separate L / R gains. |
+| **Out** | Kept → Removed per band: `(1 − r)·g + r·(1 − g)` (Reveal included in g, makeup on the kept part only), applied per band in LR and per bin in FFT, so the halves are exactly complementary (tested < −80 dB). |
+
+**Arrays on disk.** `~/Library/Application Support/Amalgama/arrays/amalgama-arrays-{A,B}.wav`, one per side
+(like Spectraphon's SD card, shared across Sets). Mono, 16 × 32800 samples: per slot a 32-sample header
+(row count / 1024) and 1024 rows × 32 band gains stored as dB / 64, so the data survives whatever sample
+format buffer~ writes. Written (`samptype float32`, `writewave`) when a capture ends; read at load if present.
+
+**Not modelled in the forecast / map**: Array gains (they change gains, not ownership) and modulation. Scan
+positions are relayed from gen~ (state 665/666) so the ribbon forecast follows Slide / Keys / clock.
+
+**Found while testing.** Drive on material that alternates in time (call and response) is mostly silence: each
+file is gated by the other's absence. That is Spectraphon's SAM behaviour; on continuous long files both are
+active nearly all the time. The two 20 s scratch files are this case (renders in `.scratch/renders/instrument/`).
+
 ## Attraction and the varispeed warp (beyond the spec)
 
 **Varispeed warp (fixes a spec gap).** Varispeed transposes: at rate r, native frequency f sounds at
@@ -78,7 +117,7 @@ instead of seeking.
 | Node | `src/amalgama-node.js` | Decode, analysis on worker threads, `.mm/` sidecar, descriptor WAV for gen~, mono copies, forecast, contention map |
 | Routing | `src/amalgama-routing.js` (js) | Fills the Source menu from `this_device audio_inputs 1` and sets its routing type, then taps the source Post FX (Krisis's approach) |
 | Control | `src/amalgama-control.js` (js) | Starts Node, parameter marshalling, file/buffer/sfplay~ loading, transport, curves, Map buttons, forecast relay, feedback detector |
-| Views | `src/amalgama-{panel,file,ribbon,plane,trace,meters,curves,cmap}.js` (jsui) | Face, file displays, ribbon, plane, trace, signal meters; Expand window: contention map, curve editor, big ribbon / plane / trace |
+| Views | `src/amalgama-{panel,file,ribbon,plane,trace,meters,curves,cmap,side,beacon}.js` (jsui) | Face (two pages), file displays, ribbon, plane, trace, signal meters, side status (source position / array / capture, mod meter), tuning beacon; Expand window: contention map, curve editor, big ribbon / plane / trace |
 
 **Engine start-up.** Same as Coagula: `node.script` won't run a script that only exists inside a
 frozen device, so the control script writes the embedded `amalgama-node.js` (core + node, bundled by
@@ -188,7 +227,9 @@ loading the device in Live. Build first (`python3 scripts/build.py`); the js and
   audition, live routing, the varispeed warp against an analysis of the played output, attraction
   (+ / − / relax / the Prominence limit) (~2 min).
 - `node --test tests/parity.test.cjs` — golden parity, gen~ vs core (the gate for engine changes), including
-  the warp at rate ≠ 1 and the attraction separation tick by tick.
+  the warp at rate ≠ 1, the attraction separation tick by tick, drive, focus, reveal, follow offset, scan, link.
+- `node --test tests/instrument.test.cjs` — Out complement (LR / FFT), Reveal, Pan (LR / FFT unpack), Bus (RAM vs
+  Disk), Link, arrays (clocked / free capture, playback, stepping, focus), mod sources, Keys, drive makeup.
 - `node --test tests/js.test.cjs tests/amxd.test.cjs tests/bundle.test.cjs` — ES5 syntax and runtime
   (post-ES5 builtins deleted), control paths, every view painted at strip and window size; the frozen
   container, parameters, geometry and wiring; the embedded Node bundle on its own.
