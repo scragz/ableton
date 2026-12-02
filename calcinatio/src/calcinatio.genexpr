@@ -27,7 +27,7 @@ Param hold_samples(1);
 Param delay_ms(7);
 Param mod_depth(0.3);
 Param mod_rate(0.13);
-Param feedback(1.08);
+Param feedback(0);
 Param ceiling(-1);
 Param drywet(100);
 Param stereo(1);
@@ -72,9 +72,9 @@ timeR = delay_ms + mod_depth * sin(twopi * modR);
 tapL = loopL.read(clamp(timeL * samplerate * 0.001, 2, 16380), interp="linear");
 tapR = loopR.read(clamp(timeR * samplerate * 0.001, 2, 16380), interp="linear");
 // This tanh is the loop guard; it acts before the nonlinear core, independently
-// of the final output ceiling. The read remains bounded at feedback > 1.
-guardL = tanh(fixdenorm(tapL) * clamp(feedback, 0, 1.7));
-guardR = tanh(fixdenorm(tapR) * clamp(feedback, 0, 1.7));
+// of the final output ceiling. Feedback is capped at 0.2 (the useful range).
+guardL = tanh(fixdenorm(tapL) * clamp(feedback, 0, 0.2));
+guardR = tanh(fixdenorm(tapR) * clamp(feedback, 0, 0.2));
 startL = dcblock(sourceL + seedL + guardL);
 startR = dcblock(sourceR + seedR + guardR);
 

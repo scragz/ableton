@@ -34,7 +34,7 @@ CONTROLS = [
     ('hold_samples', 'Hold smp', 1, 64, 1, (304, BOT) + DIAL, None),
     # Feedback: Delay / Feedback over the modulation pair.
     ('delay_ms', 'Delay ms', 0.5, 40, 7, (370, TOP) + DIAL, None),
-    ('feedback', 'Feedback', 0, 1.7, 1.08, (426, TOP) + DIAL, None),
+    ('feedback', 'Feedback', 0, 0.2, 0, (426, TOP) + DIAL, None),
     ('mod_depth', 'Mod ms', 0, 5, 0.3, (370, BOT) + DIAL, None),
     ('mod_rate', 'Mod Hz', 0.001, 5, 0.13, (426, BOT) + DIAL, None),
     # Output: Dry/Wet over Output, Ceiling beside.
