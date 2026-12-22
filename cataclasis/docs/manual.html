@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cataclasis manual</title>
+<style>
+  :root {
+    --ink: #070B1C; --slate: #141A2E; --bone: #E6E1DB; --bright: #F4F0EA; --lilac: #CDBFDD; --dim: #7D7592;
+    --indigo: #6675FF; --blue: #1E3AFF; --violet: #46345E; --gold: #C3A35F;
+  }
+  @page {
+    size: letter;
+    margin: 43.5pt 50.2pt 54pt 50.2pt;
+    background: var(--ink);
+    @bottom-left { content: "GRIMOIRE / CATACLASIS / MANUAL"; font: 400 6.6pt "Space Mono", monospace; color: #7D7592; vertical-align: middle; }
+    @bottom-right { content: counter(page); font: 700 7pt "Space Mono", monospace; color: #C3A35F; vertical-align: middle; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--ink); color: var(--bone); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font: 400 10pt/1.47 "Recursive", sans-serif; font-variation-settings: "CASL" 0, "MONO" 0; }
+  header { background: radial-gradient(ellipse 70% 55% at 55% 60%, rgba(90, 107, 255, 0.075), rgba(90, 107, 255, 0) 70%); }
+  .kicker { font: 700 7.4pt "Space Mono", monospace; letter-spacing: 0.32em; color: var(--indigo); text-transform: uppercase; margin: 0; }
+  h1 { font: 700 52pt/1.05 "Alegreya", serif; color: var(--bone); margin: 2pt 0 0; letter-spacing: -0.005em; }
+  .tagline { font-size: 13pt; font-weight: 600; font-variation-settings: "slnt" -15, "CRSV" 1, "CASL" 0; margin: 0 0 9pt; }
+  p { margin: 0 0 6.5pt; }
+  b, strong { color: var(--bright); font-weight: 700; }
+  h2 { font: 700 15pt/1.2 "Alegreya SC", serif; color: var(--bone); margin: 20pt 0 8pt; break-after: avoid; }
+  h3 { font-size: 9.2pt; font-weight: 700; margin: 9pt 0 2pt; break-after: avoid; }
+  pre { font: 400 7.1pt/1.62 "Space Mono", monospace; background: rgba(0, 0, 0, 0.45); border: 0.75pt solid rgba(30, 58, 255, 0.28);
+        border-radius: 2pt; padding: 9pt 11.3pt; margin: 0; white-space: pre; break-inside: avoid; }
+  ol.steps { list-style: none; padding: 0; margin: 0; font-size: 9.4pt; counter-reset: s; }
+  ol.steps li { counter-increment: s; position: relative; padding-left: 20.5pt; margin: 0 0 3.6pt; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0.4pt; top: 1.2pt; width: 13.5pt; height: 13.5pt;
+        border: 0.75pt solid rgba(30, 58, 255, 0.85); border-radius: 1.5pt; font: 700 7.4pt/12pt "Space Mono", monospace;
+        text-align: center; color: var(--bone); }
+  .group { font-size: 8.4pt; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; margin: 12pt 0 4pt; break-after: avoid; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  col.c { width: 117.8pt; } col.r { width: 96.8pt; }
+  th { font: 700 6.4pt "Space Mono", monospace; color: var(--lilac); letter-spacing: 0.12em; text-transform: uppercase; text-align: left;
+       padding: 0 6pt 3pt 0; border-bottom: 0.75pt solid var(--violet); }
+  td { vertical-align: top; padding: 4.2pt 6pt 4.6pt 0; border-bottom: 0.75pt solid var(--violet); font-size: 8.5pt; line-height: 1.5; }
+  td:first-child { font: 700 7.5pt/1.5 "Space Mono", monospace; color: var(--bone); padding-top: 4.4pt; }
+  td:nth-child(2) { font: 400 7pt/1.55 "Space Mono", monospace; color: var(--lilac); padding-top: 4.8pt; }
+  tr { break-inside: avoid; }
+  thead { display: table-header-group; }
+  ul { margin: 0 0 4pt; padding-left: 0; list-style: none; font-size: 9.2pt; }
+  ul li { margin: 0 0 3.2pt; padding-left: 13pt; position: relative; }
+  ul li::before { content: ""; position: absolute; left: 1.6pt; top: 0.62em; width: 3.2pt; height: 3.2pt; border-radius: 50%; background: var(--blue); }
+  .notes p { font-size: 9.2pt; }
+  .status { margin-top: 13pt; background: rgba(0, 0, 0, 0.35); border: 0.75pt solid rgba(30, 58, 255, 0.22); border-radius: 2pt;
+            padding: 8pt 11.3pt 9pt; font-size: 8.8pt; break-inside: avoid; }
+  .status .label { font: 700 6.6pt "Space Mono", monospace; letter-spacing: 0.32em; color: var(--gold); margin-bottom: 2pt; }
+  .status p { margin: 0; }
+
+  h2 { margin-top: 15pt; }
+  .reference { break-before: page; }
+  .reference h2 { margin-top: 7pt; }
+  .reference td { padding: 3.5pt 4pt 3.5pt 0; }
+  .reference .group { margin-top: 9pt; }
+  .reference col.c { width: 66pt; }
+  .reference col.r { width: 86pt; }
+  .reference td:nth-child(2) { font-size: 7.5pt; }
+  .scores p { margin: 0; font-size: 9.4pt; }
+  .scores h3 { color: var(--lilac); }
+  .strip { display: flex; justify-content: space-between; font: 700 7pt "Space Mono", monospace; color: var(--gold); }
+  .strip span { display:block; }
+  .sheet { background: var(--slate); padding: 8pt 12pt; margin: 12pt 0; }
+  .sheet p { font-size: 9pt; margin: 5pt 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <p class="kicker">Audio effect / Max for Live</p>
+  <h1>Cataclasis</h1>
+  <p class="tagline">Play the cracks between a sound and its aftershocks.</p>
+  <p>A kick loads the bottom of a fault. A cymbal loads the top. When a tile breaks, it strikes a ringing tone, opens a window onto the track’s recent past and shoves its neighbours. One kick can set off a whole hillside of small sounds long after the drummer stops.</p>
+  <p>Drop the frozen device on an audio track. Start with your monitors low. <b>Creep</b> adds pressure even on an empty track, so you can play the map without a clip.</p>
+</header>
+<div class="sheet">
+  <div class="strip"><span>LEFT &nbsp; / &nbsp; NOW</span><span>12 COLUMNS × 6 ROWS</span><span>RIGHT &nbsp; / &nbsp; PAST</span></div>
+  <p>Drag left to right across one row. You move from the present towards <b>Time</b> milliseconds ago, pan from left to right and climb a chromatic scale. Each row up adds an octave and selects a higher band of the input. Set <b>Warp</b> to zero to hear the intervals clearly.</p>
+</div>
+<h2>Load a collapse</h2>
+<ol class="steps">
+  <li>Play something with gaps. Try a close mic on paper, a loose cable rattling against a case, or a dry drum loop. Raise <b>Sens</b> until individual hits fill a few tiles.</li>
+  <li>Turn on <b>Hold</b>. Loading continues while the last sounds die away. Draw a diagonal on the map or press <b>Rupture</b> once to add pressure everywhere.</li>
+  <li>When the map is about two thirds full, release <b>Hold</b>. Turn <b>Step</b> up during the collapse to stretch the aftershocks apart. Push <b>Shear</b> right to keep them in the same band.</li>
+  <li>Press <b>Drain</b> to discharge the field. Existing tails finish naturally. For a clean stop, engage <b>Hold</b> first and bring down the dry signal too.</li>
+</ol>
+<h2>Three ways to play</h2>
+<div class="scores">
+  <h3>Excavate a voice</h3>
+  <p>Feed it speech. Set Ring and Creep to 0%, Dry/Wet and Shards to 100%, Time to 900 ms, Gate to 560 ms and Spread to 25%. During a pause, rake the right half of the middle rows for pieces of the last word. Time sets the age of a tap. It never stops the recording.</p>
+  <h3>Rain on a contact mic</h3>
+  <p>On silence, set Creep to 21%, Spread to 92%, Root to 85 Hz, Decay to 95 ms, Gate to 55 ms and Grit to 85%. Move Scatter between 0% and 90%. For a slower metallic halo, stretch Decay past two seconds while keeping Gate short.</p>
+  <h3>Pull the floor out</h3>
+  <p>Start with Output at −15 dB. Set Root to 32 Hz, Warp to 90%, Decay to 2.5 s, Spread to 100% and Drive to 16 dB. Hold, press Rupture twice, then release. Sweep Step down from 110 to 4 ms. Bring up Creep to keep feeding the collapse.</p>
+</div>
+<section class="reference">
+<p class="kicker">Cataclasis / Reference</p>
+<h2>Controls</h2>
+<div class="group">Load</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<tr><td>Sens</td><td>0–100%</td><td>How quickly each stereo band loads its row. Zero disconnects the detector. The history keeps recording.</td></tr>
+<tr><td>Creep</td><td>0–100%</td><td>Continuous loading independent of audio. Set both Sens and Creep to zero for hand playing alone.</td></tr>
+<tr><td>Shock</td><td>0–100%</td><td>Extra pressure from sudden increases in band level. Sens scales this too.</td></tr>
+<tr><td>Tilt</td><td>−100 to 100%</td><td>Negative favours bass, positive favours treble. Affects loading only.</td></tr>
+</table>
+<div class="group">Fault &amp; Slip</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<tr><td>Map</td><td>Click / drag</td><td>Bring a tile to breaking point. Fill shows pressure. A split marks a recent break. The trace below counts fractures and the readout averages tile fill.</td></tr>
+<tr><td>Hold</td><td>Off / On</td><td>Keep loading but suspend fractures. Automate releases against the beat.</td></tr>
+<tr><td>Rupture</td><td>Press</td><td>Add 48% of the threshold to every tile. An empty field takes three presses.</td></tr>
+<tr><td>Drain</td><td>Press</td><td>Clear pressure and pending transfers. Leaves the recording and tails intact.</td></tr>
+<tr><td>Spread</td><td>0–100%</td><td>Share up to 99.5% of each release. Open edges lose their share.</td></tr>
+<tr><td>Shear</td><td>−100 to 100%</td><td>Route transfers vertically at the left extreme, horizontally at the right.</td></tr>
+<tr><td>Step</td><td>3–180 ms</td><td>Time for pressure to travel one tile. Clicks fire on the next step.</td></tr>
+<tr><td>Scatter</td><td>0–100%</td><td>Vary each step by up to ±85%. The shortest interval is 3 ms.</td></tr>
+</table>
+<div class="group">Memory &amp; Mineral</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<tr><td>Time</td><td>0–1000 ms</td><td>Age of the rightmost tap. Each tile takes its new time on the next break.</td></tr>
+<tr><td>Gate</td><td>8–1600 ms</td><td>Time for the history window’s envelope and the grit burst to fall 60 dB.</td></tr>
+<tr><td>Attack</td><td>0.2–60 ms</td><td>Round the window’s front edge. Long attacks soften short windows.</td></tr>
+<tr><td>Shards</td><td>0–100%</td><td>Level of the band fragments. Needs recorded input.</td></tr>
+<tr><td>Root</td><td>24–440 Hz</td><td>Bottom left pitch at zero Warp. Each new break takes the current tuning.</td></tr>
+<tr><td>Warp</td><td>0–100%</td><td>Bend each tile’s pitch by a fixed offset up to seven semitones either way.</td></tr>
+<tr><td>Decay</td><td>15–8000 ms</td><td>Time for a ringing tone to fall 60 dB. Applies to tails already sounding.</td></tr>
+<tr><td>Grit</td><td>0–100%</td><td>Add short noise bursts to the ringing layer. Gate sets their length.</td></tr>
+</table>
+<div class="group">Output</div>
+<table><colgroup><col class="c"><col class="r"><col></colgroup>
+<tr><td>Ring</td><td>0–100%</td><td>Combined level of the pitched cracks and grit.</td></tr>
+<tr><td>Drive</td><td>0–30 dB</td><td>Push the wet sum into soft saturation.</td></tr>
+<tr><td>Width</td><td>0–150%</td><td>Wet stereo width. Zero folds to mono. Above 100% emphasizes the sides.</td></tr>
+<tr><td>Dry/Wet</td><td>0–100%</td><td>Linear blend with the live input. Full wet isolates the fractures.</td></tr>
+<tr><td>Output</td><td>−70 to +6 dB</td><td>Trim before the linked peak limiter. The meters show the final signal.</td></tr>
+</table>
+</section>
+</body></html>

@@ -1,5 +1,5 @@
 // Amalgama control (Max js, ES5 only: no let/const/arrows, Array.from, fill, includes, Object.assign).
-// - Extracts the embedded Node engine to /tmp and scripts a node.script for it (node.script cannot
+// - Extracts the embedded Node engine to a temp folder (/tmp, or a Windows fallback) and scripts a node.script for it (node.script cannot
 //   start a script that only exists inside a frozen device).
 // - Marshals every Live parameter: to gen~ (p_* params), to Node (forecast / map settings), to the views.
 // - Loads files: buffer~ `replace` (RAM / Mono) or sfplay~ `open` (Disk), descriptors into buffer~,
@@ -57,24 +57,43 @@ function win() { outlet(3, arrayfromargs(arguments)); }
 function panel() { outlet(4, arrayfromargs(arguments)); }
 
 // ------------------------------------------------------------------ engine process
-function enginePath() { return '/tmp/amalgama-node-' + BUILD + '.js'; }
+// node.script can't run a script inside a frozen amxd, so copy it out to a writable folder.
+// macOS: /tmp. Windows has no /tmp and Max js can't read %TEMP%, so try a few known-writable places.
+function engineDirs() {
+    if (max.os !== 'windows') return ['/tmp/'];
+    var dirs = ['C:/Windows/Temp/'];
+    var fp = String(this.patcher.filepath || ''), i = fp.lastIndexOf('/');
+    if (i > 0) dirs.push(fp.slice(0, i + 1)); // beside the .amxd
+    dirs.push('C:/Users/Public/Documents/');
+    return dirs;
+}
 function extract() {
-    var dst = enginePath(), chk = new File(dst, 'read');
-    var have = chk.isopen ? chk.eof : -1;
-    chk.close();
-    if (have === ENGINE_SIZE && ENGINE_SIZE > 0) return dst;
+    var dirs = engineDirs(), name = 'amalgama-node-' + BUILD + '.js';
+    for (var d = 0; d < dirs.length; d++) {
+        var dst = dirs[d] + name, chk = new File(dst, 'read');
+        var have = chk.isopen ? chk.eof : -1;
+        chk.close();
+        if (have === ENGINE_SIZE && ENGINE_SIZE > 0) return dst;
+    }
     var src = new File('amalgama-node.js', 'read');
     if (!src.isopen) { post('amalgama: engine script missing from device\n'); return null; }
-    var out = new File(dst, 'write', 'TEXT');
-    if (!out.isopen) { post('amalgama: cannot write ' + dst + '\n'); src.close(); return null; }
-    out.eof = 0;
-    while (src.position < src.eof) {
-        var b = src.readbytes(Math.min(4096, src.eof - src.position));
-        if (!b || !b.length) break;
-        out.writebytes(b);
+    for (var d = 0; d < dirs.length; d++) {
+        var dst = dirs[d] + name, out = new File(dst, 'write', 'TEXT');
+        if (!out.isopen) { post('amalgama: cannot write ' + dst + '\n'); continue; }
+        out.eof = 0;
+        src.position = 0;
+        while (src.position < src.eof) {
+            var b = src.readbytes(Math.min(4096, src.eof - src.position));
+            if (!b || !b.length) break;
+            out.writebytes(b);
+        }
+        var ok = out.eof === src.eof;
+        out.close();
+        if (ok) { src.close(); return dst; }
+        post('amalgama: short write to ' + dst + '\n');
     }
-    src.close(); out.close();
-    return dst;
+    src.close();
+    return null;
 }
 function spawn() {
     if (spawned) return;

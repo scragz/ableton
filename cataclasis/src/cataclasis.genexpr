@@ -1,0 +1,240 @@
+// Cataclasis. scripts/build.py supplies the native parameters and their smoothers.
+// A gesture is a monotonically changing ticket with the tile in its low digits.
+Param c_touch(0, min=0, max=999999);
+Param c_rupture(0, min=0, max=999999);
+Param c_drain(0, min=0, max=999999);
+Data strata(192004, 12); // interleaved stereo pairs, up to 1 s at 192 kHz
+Data bands(6, 6);       // LP pair, peak follower, previous peak, loading, LP coefficient
+Data rock(72, 5);       // stress, previous release, resistance variation, brightness, pending
+Data body(72, 10);      // envelope, attack, lag, last lag, crossfade, re, im, cos, sin, gain
+Buffer view;
+History started(0);
+History cursor(0);
+History clockAge(0);
+History interval(0);
+History lastTouch(0);
+History lastBreak(0);
+History lastDrain(0);
+History meterAge(0);
+History peakL(0);
+History peakR(0);
+History countHits(0);
+History lastSR(0);
+History limiterGain(1);
+
+sr = samplerate;
+slewK = 1 - exp(-125 / sr);
+if (started == 0) { slewK = 1; }
+// SMOOTH
+dryL = clamp(fixnan(in1), -8, 8);
+dryR = clamp(fixnan(in2), -8, 8);
+signalL = dcblock(dryL);
+signalR = dcblock(dryR);
+if (lastSR != sr) {
+    for (bi = 0; bi < 5; bi += 1) {
+        hzLP = min(sr * 0.4, 110 * pow(2.85, bi));
+        poke(bands, 1 - exp(-twopi * hzLP / sr), bi, 5);
+    }
+    lastSR = sr;
+}
+if (started == 0) {
+    for (seedI = 0; seedI < 72; seedI += 1) {
+        // Two fixed, unrelated permutations. The field is repeatable on every load.
+        poke(rock, 0.07 + 0.91 * fract(0.371 + seedI * 0.618034), seedI, 0);
+        poke(rock, fract(seedI * 0.413 + 0.23) * 2 - 1, seedI, 2);
+    }
+    started = 1;
+}
+
+// Adjacent lowpass differences telescope back to the stereo signal. Store the bands
+// before any envelope, panning or gain. The right channel can load the sheet alone.
+prevL = 0;
+prevR = 0;
+fallK = exp(-18 / sr);
+for (br = 0; br < 6; br += 1) {
+    loL = signalL;
+    loR = signalR;
+    if (br < 5) {
+        lpK = peek(bands, br, 5);
+        loL = fixdenorm(mix(peek(bands, br, 0), signalL, lpK));
+        loR = fixdenorm(mix(peek(bands, br, 1), signalR, lpK));
+        poke(bands, loL, br, 0);
+        poke(bands, loR, br, 1);
+    }
+    partL = loL - prevL;
+    partR = loR - prevR;
+    prevL = loL;
+    prevR = loR;
+    poke(strata, partL, cursor, 2 * br);
+    poke(strata, partR, cursor, 2 * br + 1);
+    strength = max(abs(partL), abs(partR));
+    follower = max(strength, peek(bands, br, 2) * fallK);
+    poke(bands, fixdenorm(min(follower, 4)), br, 2);
+}
+
+// Queue touches between generations. Hold inhibits toppling but keeps all loads.
+if (c_touch != lastTouch) {
+    touched = wrap(floor(c_touch), 0, 72);
+    poke(rock, 1.15, touched, 0);
+    lastTouch = c_touch;
+}
+pulse = c_rupture != lastBreak;
+draining = c_drain != lastDrain;
+lastBreak = c_rupture;
+lastDrain = c_drain;
+clockAge = clockAge + 1 / sr;
+generation = (clockAge >= interval) || draining;
+if (pulse && !draining) {
+    for (pushI = 0; pushI < 72; pushI += 1) {
+        poke(rock, min(1.35, peek(rock, pushI, 0) + 0.48), pushI, 0);
+    }
+}
+if (generation) {
+    dt = min(clockAge, 0.35);
+    clockAge = 0;
+    interval = max(0.003, s_step * 0.001 * (1 + 0.85 * s_scatter * noise()));
+    for (loadI = 0; loadI < 6; loadI += 1) {
+        ampBand = peek(bands, loadI, 2);
+        rising = max(0, ampBand - peek(bands, loadI, 3));
+        poke(bands, ampBand, loadI, 3);
+        force = (dt * 30 * ampBand + 4 * s_shock * rising) * s_sens * s_sens;
+        biasLoad = exp2(2 * s_tilt * (loadI * 0.4 - 1));
+        poke(bands, dt * 1.8 * s_creep * s_creep + biasLoad * force, loadI, 4);
+    }
+    // Synchronous redistribution: gather only the previous generation, then commit.
+    // Open edges lose stress. Horizontal and vertical weights sum to <= 0.995.
+    horiz = 0.24875 * s_spread * (1 + s_shear);
+    vert = 0.24875 * s_spread * (1 - s_shear);
+    for (tile = 0; tile < 72; tile += 1) {
+        rowI = floor(tile / 12);
+        colI = tile - rowI * 12;
+        incoming = 0;
+        if (colI > 0) { incoming += horiz * peek(rock, tile - 1, 1); }
+        if (colI < 11) { incoming += horiz * peek(rock, tile + 1, 1); }
+        if (rowI > 0) { incoming += vert * peek(rock, tile - 12, 1); }
+        if (rowI < 5) { incoming += vert * peek(rock, tile + 12, 1); }
+        loadK = 1 + 0.48 * peek(rock, tile, 2);
+        stress = clamp(fixnan(peek(rock, tile, 0) + incoming + loadK * peek(bands, rowI, 4)), 0, 1.35);
+        if (draining) { stress = 0; }
+        released = 0;
+        if ((stress >= 1) && (c_hold < 0.5)) {
+            released = stress;
+            stress = 0;
+        }
+        poke(rock, stress, tile, 0);
+        poke(rock, released, tile, 4);
+    }
+    newHits = 0;
+    for (commitI = 0; commitI < 72; commitI += 1) {
+        slip = peek(rock, commitI, 4);
+        poke(rock, slip, commitI, 1);
+        glow = peek(rock, commitI, 3) * exp(-12 * dt);
+        if (slip > 0) {
+            glow = 1;
+            newHits += 1;
+            bandI = floor(commitI / 12);
+            across = (commitI - bandI * 12) / 11;
+            flaw = peek(rock, commitI, 2);
+            // Pitch and history age latch only on fracture. A second tap fades
+            // the previous age out before this tile can crack again (>= 3 ms).
+            freqHz = s_root * exp2((commitI + s_warp * 7 * flaw) / 12);
+            angleR = twopi * min(0.45, freqHz / sr);
+            poke(body, cos(angleR), commitI, 7);
+            poke(body, sin(angleR), commitI, 8);
+            audible = clamp((0.45 - freqHz / sr) * 50, 0, 1);
+            poke(body, audible / (1 + 0.22 * bandI), commitI, 9);
+            impulse = (0.65 + 0.32 * flaw) * slip;
+            poke(body, min(1.35, impulse), commitI, 0);
+            poke(body, peek(body, commitI, 2), commitI, 3);
+            lagSamples = min(192000, floor(s_memory * 0.001 * sr * across));
+            poke(body, lagSamples, commitI, 2);
+            poke(body, peek(body, commitI, 1) < 0.000001, commitI, 4);
+            poke(body, clamp(peek(body, commitI, 5) + impulse, -2, 2), commitI, 5);
+        }
+        poke(rock, fixdenorm(glow), commitI, 3);
+        poke(view, peek(rock, commitI, 0), commitI, 0);
+        poke(view, glow, 72 + commitI, 0);
+    }
+    countHits = wrap(countHits + newHits, 0, 1000000);
+    poke(view, countHits, 144, 0);
+    poke(view, c_hold, 145, 0);
+}
+
+// One mode and one stereo window per tile. No signal returns to the rolling history.
+// Skip the history reads after the gate dies. The pole radius is always below one.
+radius = exp(-6907.755 / (sr * s_decay));
+gateK = exp(-6907.755 / (sr * s_gate));
+attackK = 1 - exp(-1000 / (sr * s_attack));
+bedL = 0;
+bedR = 0;
+toneL = 0;
+toneR = 0;
+for (vi = 0; vi < 72; vi += 1) {
+    vv = peek(body, vi, 0);
+    va = peek(body, vi, 1);
+    re = peek(body, vi, 5);
+    im = peek(body, vi, 6);
+    if ((vv + va + abs(re) + abs(im)) > 0.000001) {
+        vr = floor(vi / 12);
+        vx = (vi - 12 * vr) / 11;
+        panR = 0.1 + 0.8 * vx;
+        panL = 1 - panR;
+        if (vv + va > 0.000001) {
+            opening = mix(va, vv, attackK);
+            poke(body, vv * gateK, vi, 0);
+            poke(body, opening, vi, 1);
+            posA = wrap(cursor - peek(body, vi, 2), 0, 192004);
+            tapL = peek(strata, posA, 2 * vr);
+            tapR = peek(strata, posA, 2 * vr + 1);
+            xf = peek(body, vi, 4);
+            if (xf < 1) {
+                posB = wrap(cursor - peek(body, vi, 3), 0, 192004);
+                xf = min(1, xf + 500 / sr);
+                tapL = mix(peek(strata, posB, 2 * vr), tapL, xf);
+                tapR = mix(peek(strata, posB, 2 * vr + 1), tapR, xf);
+                poke(body, xf, vi, 4);
+            }
+            bedL += opening * tapL * panL;
+            bedR += opening * tapR * panR;
+        }
+        rc = peek(body, vi, 7);
+        rs = peek(body, vi, 8);
+        // A rotation followed by component limiting cannot increase the vector norm.
+        nr = clamp(fixnan(radius * (re * rc - im * rs)), -2, 2);
+        ni = clamp(fixnan(radius * (im * rc + re * rs)), -2, 2);
+        poke(body, fixdenorm(nr), vi, 5);
+        poke(body, fixdenorm(ni), vi, 6);
+        grain = noise() * vv * s_grit * 1.3;
+        mineral = (ni + grain) * peek(body, vi, 9);
+        toneL += mineral * panL;
+        toneR += mineral * panR;
+    }
+}
+cursor = wrap(cursor + 1, 0, 192004);
+pushGain = dbtoa(s_drive);
+fractL = 2.5 * s_shards * bedL + 0.19 * s_ring * toneL;
+fractR = 2.5 * s_shards * bedR + 0.19 * s_ring * toneR;
+satL = dcblock(tanh(pushGain * fractL));
+satR = dcblock(tanh(pushGain * fractR));
+midWet = (satL + satR) * 0.5;
+sideWet = (satL - satR) * 0.5 * s_width;
+gainOut = dbtoa(s_trim);
+sumL = fixnan(gainOut * mix(dryL, midWet + sideWet, s_wet));
+sumR = fixnan(gainOut * mix(dryR, midWet - sideWet, s_wet));
+// Linked peaks, immediate attack, 180 ms release. Reserve margin for dense clusters.
+targetGain = 0.90 / max(0.90, max(abs(sumL), abs(sumR)));
+limiterGain = min(targetGain, mix(limiterGain, 1, 1 - exp(-1 / (sr * 0.18))));
+out1 = clamp(fixdenorm(sumL * limiterGain), -0.966, 0.966);
+out2 = clamp(fixdenorm(sumR * limiterGain), -0.966, 0.966);
+
+peakL = max(abs(out1), peakL);
+peakR = max(abs(out2), peakR);
+meterAge = meterAge + 1;
+if (meterAge >= sr * 0.025) {
+    poke(view, peakL, 146, 0);
+    poke(view, peakR, 147, 0);
+    poke(view, limiterGain, 148, 0);
+    peakL = 0;
+    peakR = 0;
+    meterAge = 0;
+}

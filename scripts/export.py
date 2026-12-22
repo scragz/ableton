@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export built Grimoire devices to ./dist, a ZIP, and the Ableton User Library.
+"""Export built Grimoire devices to ./dist, a ZIP, the Ableton User Library, and splasteen.com.
 
   scripts/export.py                 dist + ZIP + library, every device in DEVICES
   scripts/export.py krisis syzygy   dist gets everything; library gets only these (folder names)
@@ -11,6 +11,9 @@ Library: $ABLETON_USER_LIBRARY/<Category>/$GRIMOIRE_SUBDIR/<Name>.amxd, category
 ZIP: dist/Grimoire.zip contains every listed device and manuals/<folder>.pdf under
 <Category>/$GRIMOIRE_SUBDIR/, ready to extract into the User Library. Folder filters
 only affect the library copy. Missing builds/manuals prevent updating the ZIP.
+Site: $SPLASTEEN_DOWNLOADS (default ~/Projects/splasteen.com/src/assets/downloads) gets
+plugins/<Name>.amxd + plugins/Grimoire.zip and plugin-manuals/<folder>.pdf. Like dist, it ignores
+folder filters; nothing is deleted there. Skipped if the downloads folder doesn't exist.
 Unchanged files are skipped. Does not build: run each device's build script first.
 """
 from __future__ import annotations
@@ -32,18 +35,21 @@ DEVICES = [
     "amalgama/device/Amalgama.amxd",
     "atomism/device/Atomism.amxd",
     "calcinatio/device/Calcinatio.amxd",
+    "cataclasis/device/Cataclasis.amxd",
     "chiasmus/device/Chiasmus.amxd",
     "krisis/device/Krisis.amxd",
     "materia/device/Materia.amxd",
     "autocatalysis/device/Autocatalysis.amxd",
     "coagula/device/Coagula.amxd",
-    "amalgama/device/Amalgama.amxd",
     "hypna/device/Hypna.amxd",
     "soma/device/Soma.amxd",
     "syzygy/device/Syzygy.amxd",
     "vermiform/device/Vermiform.amxd",
     "vril/device/Vril.amxd",
     "fluxion/device/Fluxion.amxd",
+    "girardius/device/Girardius.amxd",
+    "pneuma/device/Pneuma.amxd",
+    "moirai/device/Moirai.amxd",
 ]
 
 CATEGORIES = {
@@ -120,6 +126,16 @@ def main(argv: list[str] | None = None) -> int:
     if not have_lib:
         print(f"User Library not found: {lib} (set ABLETON_USER_LIBRARY) — dist + ZIP only", file=sys.stderr)
 
+    site = Path(
+        os.environ.get("SPLASTEEN_DOWNLOADS")
+        or Path.home() / "Projects" / "splasteen.com" / "src" / "assets" / "downloads"
+    )
+    site_plugins = site / "plugins"
+    site_manuals = site / "plugin-manuals"
+    have_site = site.is_dir()
+    if not have_site:
+        print(f"Site downloads not found: {site} (set SPLASTEEN_DOWNLOADS) — skipping site copy", file=sys.stderr)
+
     copied = same = missing = matched = removed = 0
     keep: set[str] = set()
     entries: list[tuple[Path, str]] = []
@@ -149,6 +165,11 @@ def main(argv: list[str] | None = None) -> int:
         manual = ROOT / "manuals" / f"{folder}.pdf"
         if manual.is_file():
             entries.append((manual, (archive_dir / manual.name).as_posix()))
+            if have_site:
+                if put(manual, site_manuals / manual.name, f"site/plugin-manuals/{manual.name}", dry):
+                    copied += 1
+                else:
+                    same += 1
         else:
             print(f"MISSING  manuals/{folder}.pdf")
             missing += 1
@@ -157,6 +178,12 @@ def main(argv: list[str] | None = None) -> int:
             copied += 1
         else:
             same += 1
+
+        if have_site:
+            if put(src, site_plugins / name, f"site/plugins/{name}", dry):
+                copied += 1
+            else:
+                same += 1
 
         if have_lib and wanted(folder):
             if put(src, lib / cat / subdir / name, f"{cat}/{subdir}/{name}", dry):
@@ -182,6 +209,14 @@ def main(argv: list[str] | None = None) -> int:
         print("SKIP     dist/Grimoire.zip  (missing or invalid devices/manuals; existing ZIP kept)")
     else:
         bundle(entries, dry)
+        if have_site:
+            zip_src = DIST / "Grimoire.zip"
+            if dry:
+                print("zip      site/plugins/Grimoire.zip  (follows dist/Grimoire.zip)")
+            elif put(zip_src, site_plugins / zip_src.name, f"site/plugins/{zip_src.name}", dry):
+                copied += 1
+            else:
+                same += 1
 
     if dry:
         print("(dry run)")

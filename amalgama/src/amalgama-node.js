@@ -482,8 +482,11 @@ function convertedCopy(file, key) {
     fs.renameSync(tmp, out);
     return out;
 }
+// Max hands us either POSIX paths or Max-style "Volume:/path" ones. On Windows the "volume" is a
+// drive letter ("C:/Users/..."), which Node already accepts as-is.
 function posixPath(p) {
     p = String(p || '').trim();
+    if (process.platform === 'win32') return p.replace(/\\/g, '/');
     const m = /^([^/:]+):(\/.*)$/.exec(p);
     if (!m) return p;
     if (fs.existsSync(m[2])) return m[2];

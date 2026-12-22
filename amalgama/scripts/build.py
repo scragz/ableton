@@ -4,7 +4,7 @@ the optional live input is the extra audio input plugin~ 3-4, routed from any tr
 
 Sources: src/amalgama.genexpr (all audio), src/amalgama-node.js + src/amalgama-core.js (bundled into one
 embedded amalgama-node.js; node.script can't start a script that only exists inside a frozen device, so
-amalgama-control.js extracts it to /tmp/amalgama-node-<hash>.js at load), src/amalgama-*.js (control and
+amalgama-control.js extracts it to /tmp (or a Windows fallback folder) as amalgama-node-<hash>.js at load), src/amalgama-*.js (control and
 jsui views). The parameter table below is the single source for the live.* objects and for the
 control script's SCHEMA.
 
